@@ -134,7 +134,10 @@ if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#0f0d0a"); tg.setBac
 
 function readState() {
   // 텔레그램이 주소 # 뒤에 '&tgWebAppData=…'를 덧붙여 연다 → 우리 상태는 & 앞 첫 조각 (2026-12-09 '상태 없음' 원인)
-  const h = location.hash.slice(1).split("&").find(x => x && !x.includes("=")) || "";
+  // 텔레그램은 # 뒤를 key=value로 다시 써서 우리 조각 끝에 '='를 붙인다 → tgWebApp 아닌 조각의 = 앞 (2026-12-09 사용자 화면 확인)
+  const parts = location.hash.slice(1).split("&").filter(x => x && !x.startsWith("tgWebApp"));
+  const sp = parts.find(x => x.startsWith("s="));
+  const h = sp ? decodeURIComponent(sp.slice(2)) : (parts[0] || "").split("=")[0];
   if (!h) return null;
   try {
     const b = h.replace(/-/g, "+").replace(/_/g, "/");
@@ -212,11 +215,11 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v3";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v4";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
-  return h.split("&").map(x => x.includes("=") ? x.split("=")[0] : "값" + x.length).join(",");
+  return h.split("&").map(x => x.includes("=") ? x.split("=")[0].slice(0, 16) : "값" + x.length).join(",");
 }
 function drawHead() {
   $("when").textContent = (S.t ? ago(S.t) + " 상태" : "상태 없음 · " + hashInfo()) + " · " + APP_VER;
