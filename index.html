@@ -180,7 +180,8 @@ const LINK = "diassit_link";
   } else if (saved && saved.api) { S.api = saved.api; S.key = saved.key; }
 })();
 const API = S.api || "", KEY = S.key || "";
-const IN_TG = !!(tg && tg.initData);
+// 키보드 버튼으로 연 앱은 initData가 비어 있을 수 있다 → 텔레그램 안인지는 platform으로 (크롬이면 "unknown")
+const IN_TG = !!(tg && (tg.initData || (tg.platform && tg.platform !== "unknown")));
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -247,7 +248,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v8";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v9";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
