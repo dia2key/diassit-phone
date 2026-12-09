@@ -244,7 +244,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v6";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v7";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -411,6 +411,18 @@ function updateMain() {
   } else tg.MainButton.hide();
 }
 if (tg && tg.MainButton) tg.MainButton.onClick(onMain);
+
+// 텔레그램 웹뷰가 옛 앱 파일을 붙잡고 있으면 새 판으로 다시 연다 (2026-12-09: 캐시 지우기로도 안 지워짐)
+(async function () {
+  try {
+    const r = await fetch(location.pathname + "?nocache=" + Date.now(), { cache: "no-store" });
+    const m = /const APP_VER = "([^"]+)"/.exec(await r.text());
+    if (m && m[1] !== APP_VER && !/[?&]u=/.test(location.search)) {
+      const q = location.search ? location.search + "&" : "?";
+      location.replace(location.pathname + q + "u=" + Date.now() + location.hash);
+    }
+  } catch (e) {}
+})();
 
 drawHead(); drawDrop(); drawAcc(); drawRoom(); drawTrade(); updateMain();
 if (API) {
