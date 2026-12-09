@@ -70,18 +70,26 @@
     background: linear-gradient(180deg, rgba(15,13,10,0), var(--bg) 35%); }
   footer .act { flex: 1; padding: 10px 0; }
   footer .act.stop { color: var(--red); }
+  .badge { display: inline-block; min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px; margin-left: 4px;
+    border-radius: 9px; background: #e8761c; color: #fff; font-size: 11px; font-weight: 700; text-align: center;
+    box-shadow: 0 0 6px rgba(255,140,30,.5); vertical-align: 1px; }
+  .chip.sel .badge { box-shadow: none; }
+  #shot { position: fixed; inset: 0; background: rgba(0,0,0,.92); display: none; align-items: center; justify-content: center; z-index: 5; }
+  #shot img { max-width: 100%; max-height: 100%; }
+  .live { color: var(--on); font-size: 12px; }
+  .live.off { color: var(--red); }
   #toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: var(--panel2);
     color: var(--gold2); padding: 8px 16px; border-radius: 16px; display: none; font-size: 14px; }
 </style>
 </head>
 <body>
-<header><h1>DIASSIT</h1><span class="when" id="when"></span></header>
+<header><h1>DIASSIT</h1><span class="live" id="live" hidden></span><span class="when" id="when"></span></header>
 <div class="busy" id="busy" hidden></div>
 <nav>
   <button data-p="drop" class="sel">드랍</button>
   <button data-p="acc">접속</button>
   <button data-p="room">방</button>
-  <button data-p="trade">트레이드</button>
+  <button data-p="trade" id="navTrade">트레이드</button>
 </nav>
 <main>
   <section class="page sel" id="p-drop">
@@ -104,6 +112,7 @@
     <div class="note">참가는 위 방제 칸이 차 있으면 그 방으로, 비어 있으면 PC 표의 방제(없으면 리더 방)로 들어갑니다.</div>
   </section>
   <section class="page" id="p-trade">
+    <div class="chips" id="siteTabs"></div>
     <div id="msgList"></div>
     <div class="note">PC 디아씻에 로그인된 사이트(카오스큐브·플레이노트·아이템매니아)의 안 읽은 쪽지·거래 대화입니다. 보내기를 누르면 그 사이트로 답장합니다.</div>
   </section>
@@ -115,6 +124,7 @@
   <button class="act stop" id="btnStop">정지</button>
 </footer>
 <div id="toast"></div>
+<div id="shot"><img id="shotImg" alt=""></div>
 <script>
 // 드랍 목록 = 디아씻 engine/remote.CATALOG 순서 (tools/build_phone_app.py가 채움)
 const CATALOG = /*CATALOG*/[["보석","최하급 다이아몬드"],["보석","하급 다이아몬드"],["보석","다이아몬드"],["보석","상급 다이아몬드"],["보석","최상급 다이아몬드"],["보석","최하급 에메랄드"],["보석","하급 에메랄드"],["보석","에메랄드"],["보석","상급 에메랄드"],["보석","최상급 에메랄드"],["보석","최하급 루비"],["보석","하급 루비"],["보석","루비"],["보석","상급 루비"],["보석","최상급 루비"],["보석","최하급 토파즈"],["보석","하급 토파즈"],["보석","토파즈"],["보석","상급 토파즈"],["보석","최상급 토파즈"],["보석","최하급 자수정"],["보석","하급 자수정"],["보석","자수정"],["보석","상급 자수정"],["보석","최상급 자수정"],["보석","최하급 사파이어"],["보석","하급 사파이어"],["보석","사파이어"],["보석","상급 사파이어"],["보석","최상급 사파이어"],["보석","최하급 해골"],["보석","하급 해골"],["보석","해골"],["보석","상급 해골"],["보석","최상급 해골"],["재료","공포의 열쇠"],["재료","증오의 열쇠"],["재료","파괴의 열쇠"],["재료","릴리스의 뿔"],["재료","바알의 눈"],["재료","메피스토의 뇌"],["재료","탈릭의 고뇌"],["재료","쿨릭의 고통"],["재료","마도크의 분노"],["재료","불카토스의 악몽"],["재료","워부스크의 끝"],["재료","서부 세계석"],["재료","동부 세계석"],["재료","남부 세계석"],["재료","깊은 세계석"],["재료","북부 세계석"],["재료","면죄의 징표"],["재료","뒤틀린 정수"],["재료","차오른 정수"],["재료","불타는 정수"],["재료","곪은 정수"],["룬","엘"],["룬","엘드"],["룬","티르"],["룬","네프"],["룬","에드"],["룬","아이드"],["룬","탈"],["룬","랄"],["룬","오르트"],["룬","주울"],["룬","엠"],["룬","솔"],["룬","샤엘"],["룬","돌"],["룬","헬"],["룬","이오"],["룬","룸"],["룬","코"],["룬","팔"],["룬","렘"],["룬","풀"],["룬","우움"],["룬","말"],["룬","이스트"],["룬","굴"],["룬","벡스"],["룬","오움"],["룬","로"],["룬","수르"],["룬","베르"],["룬","자"],["룬","참"],["룬","조드"]]/*END*/;
@@ -132,12 +142,63 @@ function readState() {
     return JSON.parse(new TextDecoder().decode(bytes));
   } catch (e) { return null; }
 }
-const S = readState() || { a: [], m: [], t: 0, busy: "" };
+let S = readState() || { a: [], m: [], t: 0, busy: "" };
+// 실시간 연결 (2026-12-09): 버튼 주소에 PC 터널 주소·열쇠가 있으면 앱이 닫히지 않고 PC와 바로 주고받는다
+const API = S.api || "", KEY = S.key || "";
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-function toast(t) { const el = $("toast"); el.textContent = t; el.style.display = "block"; setTimeout(() => el.style.display = "none", 2500); }
+let toastTimer = 0;
+function toast(t, ms) {
+  const el = $("toast"); el.textContent = t; el.style.display = "block";
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.display = "none", ms || 2500);
+}
+function headers() {
+  const h = { "Content-Type": "text/plain" };
+  if (KEY) h["X-Diassit-Key"] = KEY;
+  if (tg && tg.initData) h["X-Diassit-Init"] = tg.initData;
+  return h;
+}
+function setLive(ok) {
+  if (!API) return;
+  $("live").hidden = false; $("live").className = "live" + (ok ? "" : " off");
+  $("live").textContent = ok ? "● PC 연결" : "● PC 연결 안 됨";
+}
+function applyState(st) {
+  if (!st) return;
+  S = st; drawHead(); drawAcc(); drawRoom(); drawTrade();
+}
+let sending = false;
+async function call(obj) {
+  if (sending) { toast("앞 명령을 보내는 중입니다"); return null; }
+  sending = true;
+  if (obj.a !== "status") toast("보내는 중…", 20000);
+  try {
+    const r = await fetch(API + "/api/cmd", { method: "POST", headers: headers(), body: JSON.stringify(obj) });
+    const d = await r.json();
+    setLive(true);
+    if (d.img) { $("shotImg").src = "data:image/jpeg;base64," + d.img; $("shot").style.display = "flex"; }
+    if (d.state) applyState(d.state);
+    if (d.text) toast(d.text, 4000); else $("toast").style.display = "none";
+    return d;
+  } catch (e) {
+    setLive(false);
+    toast("PC와 연결이 안 됩니다. 디아씻이 꺼졌으면 켜고, 텔레그램 [디아씻 열기]로 다시 여세요.", 5000);
+    return null;
+  } finally { sending = false; }
+}
+async function pull() {
+  if (!API || sending || document.hidden) return;
+  try {
+    const r = await fetch(API + "/api/state", { headers: headers() });
+    const d = await r.json();
+    setLive(r.ok);
+    if (d.state) applyState(d.state);
+  } catch (e) { setLive(false); }
+}
+$("shot").onclick = () => $("shot").style.display = "none";
 function send(obj) {
+  if (API) return call(obj);
   const data = JSON.stringify(obj);
   if (tg && tg.sendData && tg.initData !== undefined) {
     try { tg.sendData(data); return; } catch (e) {}
@@ -150,8 +211,10 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-$("when").textContent = S.t ? ago(S.t) + " 상태" : "상태 없음";
-if (S.busy) { $("busy").hidden = false; $("busy").textContent = "PC 작업 중: " + S.busy; }
+function drawHead() {
+  $("when").textContent = S.t ? ago(S.t) + " 상태" : "상태 없음";
+  $("busy").hidden = !S.busy; $("busy").textContent = S.busy ? "PC 작업 중: " + S.busy : "";
+}
 
 // ---------------------------------------------------------------- 탭
 let page = "drop";
@@ -237,8 +300,17 @@ $("btnCreate").onclick = () => send({ a: "create", r: $("roomName").value.trim()
 $("btnNext").onclick = () => send({ a: "next" });
 
 // ---------------------------------------------------------------- 트레이드
+// 사이트 칸마다 온 쪽지 수 (사용자 2026-12-09: 어느 탭에 왔는지)
+let site = "";
+const badge = n => n ? `<span class="badge">${n > 99 ? "99+" : n}</span>` : "";
 function drawTrade() {
-  $("msgList").innerHTML = S.m.length ? S.m.map((m, i) => `
+  const sites = [...new Set(S.m.map(m => m.s))];
+  if (site && !sites.includes(site)) site = "";
+  $("navTrade").innerHTML = "트레이드" + badge(S.m.length);
+  $("siteTabs").innerHTML = sites.length > 1 ? [["", "전체", S.m.length], ...sites.map(x => [x, x, S.m.filter(m => m.s === x).length])]
+    .map(([k, n, c]) => `<button class="chip ${k === site ? "sel" : ""}" data-s="${esc(k)}">${esc(n)}${badge(c)}</button>`).join("") : "";
+  $("siteTabs").querySelectorAll(".chip").forEach(b => b.onclick = () => { site = b.dataset.s; drawTrade(); });
+  $("msgList").innerHTML = S.m.length ? S.m.map((m, i) => (site && m.s !== site) ? "" : `
     <div class="msg"><div class="head"><span class="site">${esc(m.s)}</span><span class="who">${esc(m.f || "?")}</span>
     <span style="margin-left:auto">${ago(m.at)}</span></div><div class="body">${esc(m.t)}</div>
     ${m.x ? `<div class="reply">${m.x.map(x => `<button class="act do" data-i="${i}" data-x="${esc(x[0])}">${esc(x[1])}</button>`).join("")}</div>` : ""}
@@ -255,7 +327,8 @@ function drawTrade() {
     const m = S.m[+b.dataset.i], ta = $("msgList").querySelector(`textarea[data-i="${b.dataset.i}"]`);
     const t = ta.value.trim();
     if (!t) { toast("답장을 적어 주세요"); return; }
-    send({ a: "reply", s: m.s, k: m.k, t: t });
+    const p = send({ a: "reply", s: m.s, k: m.k, t: t });
+    if (p && p.then) p.then(d => { if (d && d.ok) ta.value = ""; });
   });
   $("msgList").querySelectorAll("textarea").forEach(ta => ta.oninput = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; });
 }
@@ -277,7 +350,13 @@ function updateMain() {
 }
 if (tg && tg.MainButton) tg.MainButton.onClick(onMain);
 
-drawDrop(); drawAcc(); drawRoom(); drawTrade(); updateMain();
+drawHead(); drawDrop(); drawAcc(); drawRoom(); drawTrade(); updateMain();
+if (API) {
+  pull();                                         // 버튼을 만든 뒤 바뀐 것(새 쪽지 등)
+  setInterval(pull, 30000);
+  setInterval(drawHead, 30000);
+  document.addEventListener("visibilitychange", pull);
+}
 </script>
 </body>
 </html>
