@@ -155,6 +155,9 @@ function readState() {
     b = b.slice(0, b.length - (b.length % 4));             // 잘려 왔으면 온전한 데까지만
     const bin = atob(b);
     text = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+    try { return JSON.parse(text); } catch (e) {}
+    const end = text.lastIndexOf("]}");                  // 뒤에 군더더기가 붙어 와도 JSON 끝까지만
+    if (end > 0) { try { const st = JSON.parse(text.slice(0, end + 2)); readErr = ""; return st; } catch (e) {} }
     return JSON.parse(text);
   } catch (e) {
     readErr = h.length + "자 " + (text ? "끝 " + JSON.stringify(text.slice(-12)) : e.name);
@@ -192,10 +195,10 @@ function headers() {
   if (tg && tg.initData) h["X-Diassit-Init"] = tg.initData;
   return h;
 }
-function setLive(ok) {
+function setLive(ok, why) {
   if (!API) return;
   $("live").hidden = false; $("live").className = "live" + (ok ? "" : " off");
-  $("live").textContent = ok ? "● PC 연결" : "● PC 연결 안 됨";
+  $("live").textContent = ok ? "● PC 연결" : "● PC 연결 안 됨" + (why ? " (" + why + ")" : "");
 }
 function applyState(st) {
   if (!st) return;
@@ -224,10 +227,10 @@ async function pull() {
   if (!API || sending || document.hidden) return;
   try {
     const r = await fetch(API + "/api/state", { headers: headers() });
-    const d = await r.json();
-    setLive(r.ok);
+    const d = await r.json().catch(() => ({}));
+    setLive(r.ok, r.ok ? "" : r.status === 403 ? "열쇠 틀림" : r.status >= 500 && r.status < 600 && r.status !== 500 ? "PC 꺼짐·주소 바뀜" : "오류 " + r.status);
     if (d.state) applyState(d.state);
-  } catch (e) { setLive(false); }
+  } catch (e) { setLive(false, "주소 바뀜·PC 꺼짐"); }
 }
 $("shot").onclick = () => $("shot").style.display = "none";
 function send(obj) {
@@ -244,14 +247,14 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v7";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v8";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
   return (readErr ? readErr + " · " : "") + h.split("&").map(x => x.includes("=") ? x.split("=")[0].slice(0, 8) : "값" + x.length).join(",");
 }
 function drawHead() {
-  $("when").textContent = (S.t ? ago(S.t) + " 상태" : "상태 없음 · " + hashInfo()) + " · " + APP_VER;
+  $("when").textContent = (S.t ? ago(S.t) + " 상태" : API ? "PC에서 받는 중" + (readErr ? " · " + hashInfo() : "") : "상태 없음 · " + hashInfo()) + " · " + APP_VER;
   $("busy").hidden = !S.busy; $("busy").textContent = S.busy ? "PC 작업 중: " + S.busy : "";
 }
 
