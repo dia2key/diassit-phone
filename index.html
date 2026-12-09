@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>DIASSIT</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: #0f0d0a; --panel: #17140f; --panel2: #1f1a13; --gold: #c8a96a; --gold2: #e6cf9a;
+    --text: #d9cfbd; --muted: #7d7362; --on: #6fbf6a; --warn: #d9823b; --red: #c0574a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
+  header { padding: 14px 16px 6px; display: flex; align-items: baseline; gap: 10px; }
+  header h1 { margin: 0; font-size: 19px; letter-spacing: 2px; font-weight: 600;
+    background: linear-gradient(180deg, var(--gold2), #9c7c3e); -webkit-background-clip: text; color: transparent; }
+  header .when { color: var(--muted); font-size: 12px; margin-left: auto; }
+  .busy { margin: 0 16px 6px; color: var(--warn); font-size: 13px; }
+  nav { display: flex; padding: 0 8px; position: sticky; top: 0; background: var(--bg); z-index: 2; }
+  nav button { flex: 1; background: none; border: 0; color: var(--muted); padding: 12px 0 10px; font: inherit;
+    font-size: 15px; position: relative; }
+  nav button.sel { color: var(--gold2); text-shadow: 0 0 12px rgba(217,130,59,.55); }
+  nav button.sel::after { content: ""; position: absolute; left: 30%; right: 30%; bottom: 2px; height: 2px;
+    border-radius: 2px; background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  main { padding: 8px 12px 120px; }
+  .page { display: none; } .page.sel { display: block; }
+  .chips { display: flex; gap: 8px; margin: 4px 4px 10px; }
+  .chip { background: var(--panel); color: var(--muted); border: 0; border-radius: 16px; padding: 6px 14px; font: inherit; }
+  .chip.sel { color: var(--bg); background: var(--gold); }
+  .row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--panel);
+    border-radius: 10px; margin-bottom: 6px; }
+  .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .sub { color: var(--muted); font-size: 12px; }
+  .row.picked { background: var(--panel2); }
+  .row.picked .name { color: var(--gold2); }
+  .step { display: flex; align-items: center; gap: 4px; }
+  .step button { width: 34px; height: 30px; border: 0; border-radius: 8px; background: var(--panel2); color: var(--gold);
+    font-size: 18px; }
+  .step .n { min-width: 34px; text-align: center; color: var(--gold2); }
+  .all { border: 0; border-radius: 8px; background: var(--panel2); color: var(--muted); padding: 5px 9px; font: inherit; font-size: 13px; }
+  .all.sel { background: var(--warn); color: var(--bg); }
+  .group { color: var(--gold); font-size: 13px; margin: 14px 6px 6px; letter-spacing: 1px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #3a342a; flex: none; }
+  .dot.on { background: var(--on); box-shadow: 0 0 6px var(--on); }
+  .check { width: 22px; height: 22px; flex: none; color: var(--gold2); font-size: 18px; text-align: center; line-height: 22px;
+    background: var(--panel2); border-radius: 6px; }
+  .crown { color: var(--gold2); font-size: 12px; }
+  .act { border: 0; border-radius: 8px; background: var(--panel2); color: var(--gold2); padding: 7px 12px; font: inherit; font-size: 14px; }
+  .act:disabled { color: #4a4338; }
+  .bar { display: flex; gap: 8px; margin: 8px 0 4px; }
+  .bar .act { flex: 1; padding: 11px 0; }
+  label.f { display: block; color: var(--muted); font-size: 12px; margin: 10px 4px 4px; }
+  input { width: 100%; background: var(--panel); border: 0; border-radius: 8px; color: var(--text); font: inherit;
+    padding: 10px 12px; outline: none; }
+  input:focus { background: var(--panel2); }
+  .two { display: flex; gap: 8px; } .two > div { flex: 1; }
+  .msg { background: var(--panel); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .msg .head { display: flex; gap: 8px; font-size: 12px; color: var(--muted); }
+  .msg .site { color: var(--gold); }
+  .msg .who { color: var(--gold2); }
+  .msg .body { margin-top: 4px; white-space: pre-wrap; word-break: break-all; }
+  .reply { display: flex; gap: 8px; margin-top: 8px; align-items: flex-end; }
+  textarea { flex: 1; background: var(--panel2); border: 0; border-radius: 8px; color: var(--text); font: inherit;
+    padding: 8px 10px; outline: none; resize: none; }
+  .note { color: var(--muted); font-size: 13px; padding: 8px 6px; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 10px 12px 14px;
+    background: linear-gradient(180deg, rgba(15,13,10,0), var(--bg) 35%); }
+  footer .act { flex: 1; padding: 10px 0; }
+  footer .act.stop { color: var(--red); }
+  #toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: var(--panel2);
+    color: var(--gold2); padding: 8px 16px; border-radius: 16px; display: none; font-size: 14px; }
+</style>
+</head>
+<body>
+<header><h1>DIASSIT</h1><span class="when" id="when"></span></header>
+<div class="busy" id="busy" hidden></div>
+<nav>
+  <button data-p="drop" class="sel">드랍</button>
+  <button data-p="acc">접속</button>
+  <button data-p="room">방</button>
+  <button data-p="trade">트레이드</button>
+</nav>
+<main>
+  <section class="page sel" id="p-drop">
+    <div class="chips" id="dropTabs"></div>
+    <div id="dropList"></div>
+  </section>
+  <section class="page" id="p-acc">
+    <div id="accList"></div>
+    <div class="bar"><button class="act" id="btnLaunch">선택 실행</button><button class="act" id="btnQuit">선택 종료</button></div>
+  </section>
+  <section class="page" id="p-room">
+    <div id="leader"></div>
+    <div class="two">
+      <div><label class="f">방제</label><input id="roomName" autocomplete="off" placeholder="비우면 리더 방제"></div>
+      <div><label class="f">비번</label><input id="roomPw" autocomplete="off"></div>
+    </div>
+    <div class="bar"><button class="act" id="btnCreate">방 만들기</button><button class="act" id="btnNext">다음 방 (+1)</button></div>
+    <div class="group">참가 (켜진 부계정)</div>
+    <div id="joinList"></div>
+    <div class="note">참가는 위 방제 칸이 차 있으면 그 방으로, 비어 있으면 PC 표의 방제(없으면 리더 방)로 들어갑니다.</div>
+  </section>
+  <section class="page" id="p-trade">
+    <div id="msgList"></div>
+    <div class="note">PC 디아씻에 로그인된 사이트(카오스큐브·플레이노트·아이템매니아)의 안 읽은 쪽지·거래 대화입니다. 보내기를 누르면 그 사이트로 답장합니다.</div>
+  </section>
+</main>
+<footer>
+  <button class="act" id="btnRefresh">새로고침</button>
+  <button class="act" id="btnScreen">화면</button>
+  <button class="act" id="btnStatus">상태</button>
+  <button class="act stop" id="btnStop">정지</button>
+</footer>
+<div id="toast"></div>
+<script>
+// 드랍 목록 = 디아씻 engine/remote.CATALOG 순서 (tools/build_phone_app.py가 채움)
+const CATALOG = /*CATALOG*/[["보석","최하급 다이아몬드"],["보석","하급 다이아몬드"],["보석","다이아몬드"],["보석","상급 다이아몬드"],["보석","최상급 다이아몬드"],["보석","최하급 에메랄드"],["보석","하급 에메랄드"],["보석","에메랄드"],["보석","상급 에메랄드"],["보석","최상급 에메랄드"],["보석","최하급 루비"],["보석","하급 루비"],["보석","루비"],["보석","상급 루비"],["보석","최상급 루비"],["보석","최하급 토파즈"],["보석","하급 토파즈"],["보석","토파즈"],["보석","상급 토파즈"],["보석","최상급 토파즈"],["보석","최하급 자수정"],["보석","하급 자수정"],["보석","자수정"],["보석","상급 자수정"],["보석","최상급 자수정"],["보석","최하급 사파이어"],["보석","하급 사파이어"],["보석","사파이어"],["보석","상급 사파이어"],["보석","최상급 사파이어"],["보석","최하급 해골"],["보석","하급 해골"],["보석","해골"],["보석","상급 해골"],["보석","최상급 해골"],["재료","공포의 열쇠"],["재료","증오의 열쇠"],["재료","파괴의 열쇠"],["재료","릴리스의 뿔"],["재료","바알의 눈"],["재료","메피스토의 뇌"],["재료","탈릭의 고뇌"],["재료","쿨릭의 고통"],["재료","마도크의 분노"],["재료","불카토스의 악몽"],["재료","워부스크의 끝"],["재료","서부 세계석"],["재료","동부 세계석"],["재료","남부 세계석"],["재료","깊은 세계석"],["재료","북부 세계석"],["재료","면죄의 징표"],["재료","뒤틀린 정수"],["재료","차오른 정수"],["재료","불타는 정수"],["재료","곪은 정수"],["룬","엘"],["룬","엘드"],["룬","티르"],["룬","네프"],["룬","에드"],["룬","아이드"],["룬","탈"],["룬","랄"],["룬","오르트"],["룬","주울"],["룬","엠"],["룬","솔"],["룬","샤엘"],["룬","돌"],["룬","헬"],["룬","이오"],["룬","룸"],["룬","코"],["룬","팔"],["룬","렘"],["룬","풀"],["룬","우움"],["룬","말"],["룬","이스트"],["룬","굴"],["룬","벡스"],["룬","오움"],["룬","로"],["룬","수르"],["룬","베르"],["룬","자"],["룬","참"],["룬","조드"]]/*END*/;
+
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#0f0d0a"); tg.setBackgroundColor("#0f0d0a"); } catch (e) {} }
+
+function readState() {
+  const h = location.hash.slice(1);
+  if (!h) return null;
+  try {
+    const b = h.replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(b + "===".slice((b.length + 3) % 4));
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch (e) { return null; }
+}
+const S = readState() || { a: [], m: [], t: 0, busy: "" };
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function toast(t) { const el = $("toast"); el.textContent = t; el.style.display = "block"; setTimeout(() => el.style.display = "none", 2500); }
+function send(obj) {
+  const data = JSON.stringify(obj);
+  if (tg && tg.sendData && tg.initData !== undefined) {
+    try { tg.sendData(data); return; } catch (e) {}
+  }
+  toast("텔레그램 입력칸 아래 [디아씻 열기] 버튼으로 열어야 보낼 수 있습니다");
+}
+function ago(t) {
+  if (!t) return "";
+  const s = Math.max(0, Date.now() / 1000 - t);
+  return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
+}
+
+$("when").textContent = S.t ? ago(S.t) + " 상태" : "상태 없음";
+if (S.busy) { $("busy").hidden = false; $("busy").textContent = "PC 작업 중: " + S.busy; }
+
+// ---------------------------------------------------------------- 탭
+let page = "drop";
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  page = b.dataset.p;
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("sel", x === b));
+  document.querySelectorAll(".page").forEach(x => x.classList.toggle("sel", x.id === "p-" + page));
+  updateMain();
+});
+
+// ---------------------------------------------------------------- 드랍
+const counts = {};             // 목록 번호 → 개수 (0 = 전부)
+let dropTab = "보석";
+const tabs = [...new Set(CATALOG.map(c => c[0]))];
+function drawDropTabs() {
+  $("dropTabs").innerHTML = tabs.map(t => {
+    const n = CATALOG.filter((c, i) => c[0] === t && i in counts).length;
+    return `<button class="chip ${t === dropTab ? "sel" : ""}" data-t="${esc(t)}">${esc(t)}${n ? " " + n : ""}</button>`;
+  }).join("");
+  $("dropTabs").querySelectorAll(".chip").forEach(b => b.onclick = () => { dropTab = b.dataset.t; drawDrop(); });
+}
+function drawDrop() {
+  drawDropTabs();
+  $("dropList").innerHTML = CATALOG.map((c, i) => {
+    if (c[0] !== dropTab) return "";
+    const has = i in counts, n = counts[i];
+    return `<div class="row ${has ? "picked" : ""}">
+      <span class="name">${esc(c[1])}</span>
+      <span class="step"><button data-i="${i}" data-d="-1">−</button><span class="n">${has ? (n === 0 ? "전부" : n) : ""}</span><button data-i="${i}" data-d="1">+</button></span>
+      <button class="all ${has && n === 0 ? "sel" : ""}" data-i="${i}" data-all="1">전부</button></div>`;
+  }).join("");
+  $("dropList").querySelectorAll("button").forEach(b => b.onclick = () => {
+    const i = +b.dataset.i;
+    if (b.dataset.all) { if (counts[i] === 0) delete counts[i]; else counts[i] = 0; }
+    else {
+      let n = (i in counts && counts[i] > 0) ? counts[i] : 0;
+      n += +b.dataset.d;
+      if (n <= 0) delete counts[i]; else counts[i] = n;
+    }
+    drawDrop(); updateMain();
+  });
+}
+
+// ---------------------------------------------------------------- 접속
+const picked = new Set();
+function groupsOf(list) {
+  const g = {};
+  list.forEach(a => (g[a.g || ""] = g[a.g || ""] || []).push(a));
+  return Object.keys(g).sort((x, y) => (x === "") - (y === "") || x.localeCompare(y)).map(k => [k, g[k]]);
+}
+function drawAcc() {
+  if (!S.a.length) { $("accList").innerHTML = `<div class="empty">계정 정보가 없습니다.<br>텔레그램에서 [디아씻 열기]로 열어 주세요.</div>`; return; }
+  $("accList").innerHTML = groupsOf(S.a).map(([g, list]) => `<div class="group">${esc(g || "그룹 없음")}</div>` + list.map(a => `
+    <div class="row ${picked.has(a.k) ? "picked" : ""}" data-k="${a.k}">
+      <span class="check">${picked.has(a.k) ? "✓" : ""}</span>
+      <span class="dot ${a.on ? "on" : ""}"></span>
+      <span class="name">${a.l ? '<span class="crown">♛</span> ' : ""}${esc(a.n)}</span>
+      <span class="sub">${a.on ? "켜짐" : "꺼짐"}</span></div>`).join("")).join("");
+  $("accList").querySelectorAll(".row").forEach(r => r.onclick = () => {
+    const k = r.dataset.k; picked.has(k) ? picked.delete(k) : picked.add(k); drawAcc();
+  });
+  $("btnLaunch").disabled = $("btnQuit").disabled = !picked.size;
+}
+$("btnLaunch").onclick = () => picked.size && send({ a: "launch", k: [...picked] });
+$("btnQuit").onclick = () => picked.size && send({ a: "quit", k: [...picked] });
+
+// ---------------------------------------------------------------- 방
+function drawRoom() {
+  const L = S.a.find(a => a.l);
+  $("leader").innerHTML = L
+    ? `<div class="row"><span class="dot ${L.on ? "on" : ""}"></span><span class="name"><span class="crown">♛</span> ${esc(L.n)}</span>
+       <span class="sub">${L.r ? esc(L.r) + (L.p ? " / " + esc(L.p) : "") : "방제 없음"}</span></div>`
+    : `<div class="note">리더 계정이 없습니다. PC LOADER 표에서 번호를 눌러 리더를 정하세요.</div>`;
+  $("btnCreate").disabled = $("btnNext").disabled = !(L && L.on);
+  const subs = S.a.filter(a => !a.l && a.on);
+  $("joinList").innerHTML = subs.length ? subs.map(a => `
+    <div class="row"><span class="name">${esc(a.n)}<div class="sub">${a.r ? esc(a.r) : ""}</div></span>
+    <button class="act" data-k="${a.k}">참가</button></div>`).join("") : `<div class="note">켜진 부계정이 없습니다.</div>`;
+  $("joinList").querySelectorAll("button").forEach(b => b.onclick = () =>
+    send({ a: "join", k: b.dataset.k, r: $("roomName").value.trim(), p: $("roomPw").value.trim() }));
+}
+$("btnCreate").onclick = () => send({ a: "create", r: $("roomName").value.trim(), p: $("roomPw").value.trim() });
+$("btnNext").onclick = () => send({ a: "next" });
+
+// ---------------------------------------------------------------- 트레이드
+function drawTrade() {
+  $("msgList").innerHTML = S.m.length ? S.m.map((m, i) => `
+    <div class="msg"><div class="head"><span class="site">${esc(m.s)}</span><span class="who">${esc(m.f || "?")}</span>
+    <span style="margin-left:auto">${ago(m.at)}</span></div><div class="body">${esc(m.t)}</div>
+    ${m.x ? `<div class="reply">${m.x.map(x => `<button class="act do" data-i="${i}" data-x="${esc(x[0])}">${esc(x[1])}</button>`).join("")}</div>` : ""}
+    ${m.k ? `<div class="reply"><textarea rows="1" data-i="${i}" placeholder="답장"></textarea><button class="act" data-i="${i}">보내기</button></div>` : ""}</div>`).join("")
+    : `<div class="empty">안 읽은 쪽지·진행 중인 거래가 없습니다.<br>[새로고침]으로 사이트를 다시 확인합니다.</div>`;
+  // 거래승인·취소제안·CP 수락·반송 (2026-12-09): 되돌릴 수 없어서 한 번 더 묻는다
+  $("msgList").querySelectorAll("button.do").forEach(b => b.onclick = () => {
+    const m = S.m[+b.dataset.i], x = m.x.find(v => v[0] === b.dataset.x);
+    const go = () => send({ a: "act", s: m.s, k: m.k, x: x[0] });
+    const q = `${m.s} · ${m.f || "?"}\n[${x[1]}] 할까요? 되돌릴 수 없습니다.`;
+    if (tg && tg.showConfirm) tg.showConfirm(q, ok => { if (ok) go(); }); else if (confirm(q)) go();
+  });
+  $("msgList").querySelectorAll(".reply button:not(.do)").forEach(b => b.onclick = () => {
+    const m = S.m[+b.dataset.i], ta = $("msgList").querySelector(`textarea[data-i="${b.dataset.i}"]`);
+    const t = ta.value.trim();
+    if (!t) { toast("답장을 적어 주세요"); return; }
+    send({ a: "reply", s: m.s, k: m.k, t: t });
+  });
+  $("msgList").querySelectorAll("textarea").forEach(ta => ta.oninput = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; });
+}
+
+// ---------------------------------------------------------------- 아래 버튼·텔레그램 큰 버튼
+$("btnRefresh").onclick = () => send({ a: "refresh" });
+$("btnScreen").onclick = () => send({ a: "screen" });
+$("btnStatus").onclick = () => send({ a: "status" });
+$("btnStop").onclick = () => send({ a: "stop" });
+
+function dropJobs() { return Object.keys(counts).map(i => [+i, counts[i]]); }
+function onMain() { if (page === "drop" && dropJobs().length) send({ a: "drop", jobs: dropJobs() }); }
+function updateMain() {
+  if (!tg || !tg.MainButton) return;
+  const n = dropJobs().length;
+  if (page === "drop" && n) {
+    tg.MainButton.setParams({ text: `드랍 보내기 (${n}가지)`, color: "#c8a96a", text_color: "#0f0d0a", is_visible: true });
+  } else tg.MainButton.hide();
+}
+if (tg && tg.MainButton) tg.MainButton.onClick(onMain);
+
+drawDrop(); drawAcc(); drawRoom(); drawTrade(); updateMain();
+</script>
+</body>
+</html>
