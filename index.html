@@ -133,7 +133,8 @@ const tg = window.Telegram && Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#0f0d0a"); tg.setBackgroundColor("#0f0d0a"); } catch (e) {} }
 
 function readState() {
-  const h = location.hash.slice(1);
+  // 텔레그램이 주소 # 뒤에 '&tgWebAppData=…'를 덧붙여 연다 → 우리 상태는 & 앞 첫 조각 (2026-12-09 '상태 없음' 원인)
+  const h = location.hash.slice(1).split("&").find(x => x && !x.includes("=")) || "";
   if (!h) return null;
   try {
     const b = h.replace(/-/g, "+").replace(/_/g, "/");
