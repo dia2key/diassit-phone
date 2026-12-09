@@ -139,13 +139,22 @@ function readState() {
   const sp = parts.find(x => x.startsWith("s="));
   const h = sp ? decodeURIComponent(sp.slice(2)) : (parts[0] || "").split("=")[0];
   if (!h) return null;
+  let text = "";
   try {
-    const b = h.replace(/-/g, "+").replace(/_/g, "/");
-    const bin = atob(b + "===".slice((b.length + 3) % 4));
-    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes));
-  } catch (e) { return null; }
+    let b = h.replace(/-/g, "+").replace(/_/g, "/").replace(/[^A-Za-z0-9+/]/g, "");
+    b = b.slice(0, b.length - (b.length % 4));             // 잘려 왔으면 온전한 데까지만
+    const bin = atob(b);
+    text = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+    return JSON.parse(text);
+  } catch (e) {
+    readErr = h.length + "자 " + (text ? "끝 " + JSON.stringify(text.slice(-12)) : e.name);
+    // 주소가 잘려 와도 PC 연결 주소·열쇠만 있으면 나머지는 PC에서 받는다
+    const api = /"api":"([^"]+)"/.exec(text), key = /"key":"([^"]+)"/.exec(text);
+    if (api && key) return { a: [], m: [], t: 0, busy: "", api: api[1], key: key[1] };
+    return null;
+  }
 }
+let readErr = "";
 let S = readState() || { a: [], m: [], t: 0, busy: "" };
 // 실시간 연결 (2026-12-09): 버튼 주소에 PC 터널 주소·열쇠가 있으면 앱이 닫히지 않고 PC와 바로 주고받는다
 const API = S.api || "", KEY = S.key || "";
@@ -215,11 +224,11 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v4";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v5";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
-  return h.split("&").map(x => x.includes("=") ? x.split("=")[0].slice(0, 16) : "값" + x.length).join(",");
+  return (readErr ? readErr + " · " : "") + h.split("&").map(x => x.includes("=") ? x.split("=")[0].slice(0, 8) : "값" + x.length).join(",");
 }
 function drawHead() {
   $("when").textContent = (S.t ? ago(S.t) + " 상태" : "상태 없음 · " + hashInfo()) + " · " + APP_VER;
