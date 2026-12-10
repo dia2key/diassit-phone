@@ -369,7 +369,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v23";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v24";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -404,8 +404,10 @@ function drawDropTabs() {
 }
 function drawDrop() {
   drawDropTabs();
-  $("dropList").innerHTML = CATALOG.map((c, i) => {
-    if (c[0] !== dropTab) return "";
+  // 룬은 높은 룬이 위로 (사용자 2026-12-10 '룬 순서를 역순으로'). 화면 순서만 — 번호(i)는 PC CATALOG 그대로
+  const rows = CATALOG.map((c, i) => [c, i]).filter(([c]) => c[0] === dropTab);
+  if (dropTab === "룬") rows.reverse();
+  $("dropList").innerHTML = rows.map(([c, i]) => {
     const has = i in counts, n = counts[i];
     return `<div class="row ${has ? "picked" : ""}">
       <span class="name">${esc(c[1])}</span>
