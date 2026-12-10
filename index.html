@@ -291,7 +291,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v11";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v12";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -382,7 +382,10 @@ $("btnNext").onclick = () => send({ a: "next" });
 // 사이트 칸마다 온 쪽지 수 (사용자 2026-12-09: 어느 탭에 왔는지)
 let site = "";
 const badge = n => n ? `<span class="badge">${n > 99 ? "99+" : n}</span>` : "";
+const drafts = {};               // 대화 표 → 쓰던 답장 (30초마다 새로 그려도 남게)
 function drawTrade() {
+  const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest("#msgList");
+  if (typing && document.activeElement.tagName === "TEXTAREA") return;   // 답장 쓰는 중엔 다시 그리지 않음
   const sites = [...new Set(S.m.map(m => m.s))];
   if (site && !sites.includes(site)) site = "";
   $("navTrade").innerHTML = "트레이드" + badge(S.m.length);
@@ -394,7 +397,7 @@ function drawTrade() {
     <div class="msg"><div class="head"><span class="site">${esc(m.s)}</span><span class="who">${esc(m.f || "?")}</span>
     <span style="margin-left:auto">${ago(m.at)}</span></div><div class="body">${esc(m.t)}</div>
     ${m.x ? `<div class="reply">${m.x.map(x => `<button class="act do" data-i="${i}" data-x="${esc(x[0])}">${esc(x[1])}</button>`).join("")}</div>` : ""}
-    ${m.k ? `<div class="reply"><textarea rows="1" data-i="${i}" placeholder="답장"></textarea><button class="act" data-i="${i}">보내기</button></div>
+    ${m.k ? `<div class="reply"><textarea rows="1" data-i="${i}" placeholder="답장">${esc(drafts[m.s + "|" + m.k] || "")}</textarea><button class="act" data-i="${i}">보내기</button></div>
     <div class="reply"><button class="act room" data-i="${i}">${room ? "방 보내기 · " + esc(room.r) + (room.p ? " / " + esc(room.p) : "") : "방 보내기 (방제 없음)"}</button></div>` : ""}</div>`).join("")
     : `<div class="empty">안 읽은 쪽지·진행 중인 거래가 없습니다.<br>[새로고침]으로 사이트를 다시 확인합니다.</div>`;
   // 거래승인·취소제안·CP 수락·반송 (2026-12-09): 되돌릴 수 없어서 한 번 더 묻는다
@@ -414,9 +417,13 @@ function drawTrade() {
     const t = ta.value.trim();
     if (!t) { toast("답장을 적어 주세요"); return; }
     const p = send({ a: "reply", s: m.s, k: m.k, t: t });
-    if (p && p.then) p.then(d => { if (d && d.ok) ta.value = ""; });
+    if (p && p.then) p.then(d => { if (d && d.ok) { ta.value = ""; delete drafts[m.s + "|" + m.k]; } });
   });
-  $("msgList").querySelectorAll("textarea").forEach(ta => ta.oninput = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; });
+  $("msgList").querySelectorAll("textarea").forEach(ta => {
+    const m = S.m[+ta.dataset.i];
+    ta.oninput = () => { drafts[m.s + "|" + m.k] = ta.value; ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; };
+    ta.onblur = () => setTimeout(() => { if (!document.activeElement || document.activeElement.tagName !== "TEXTAREA") drawTrade(); }, 300);
+  });
 }
 
 
@@ -453,12 +460,13 @@ $("btnPosts").onclick = loadPosts;
 function drawPosts() {
   const list = posts || [];
   const sites = [...new Set(list.map(p => p.s))];
-  if (postSite && !sites.includes(postSite)) postSite = "";
-  $("postTabs").innerHTML = sites.length > 1 ? [["", "전체", list.length], ...sites.map(x => [x, x, list.filter(p => p.s === x).length])]
-    .map(([k, n, c]) => `<button class="chip ${k === postSite ? "sel" : ""}" data-s="${esc(k)}">${esc(n)} ${c}</button>`).join("") : "";
+  // 사이트별로만 본다 (사용자 2026-12-10: '전체'는 필요 없음)
+  if (!sites.includes(postSite)) postSite = sites[0] || "";
+  $("postTabs").innerHTML = sites.map(x => [x, list.filter(p => p.s === x).length])
+    .map(([k, c]) => `<button class="chip ${k === postSite ? "sel" : ""}" data-s="${esc(k)}">${esc(k)} ${c}</button>`).join("");
   $("postTabs").querySelectorAll(".chip").forEach(b => b.onclick = () => { postSite = b.dataset.s; drawPosts(); });
   if (posts === null) { $("postList").innerHTML = `<div class="empty">[내 글 불러오기]를 누르세요.</div>`; return; }
-  $("postList").innerHTML = list.length ? list.map((p, i) => (postSite && p.s !== postSite) ? "" : `
+  $("postList").innerHTML = list.length ? list.map((p, i) => p.s !== postSite ? "" : `
     <div class="post"><div class="head"><span class="site">${esc(p.s)}</span></div>
     <div class="title" data-i="${i}">${esc(p.t)}</div><div class="sub">${esc(p.d || "")}</div>
     <div class="btns">${(p.x || []).map(x => `<button class="act ${x[0] === "del" ? "red" : ""}" data-i="${i}" data-x="${x[0]}">${esc(x[1])}</button>`).join("")}</div></div>`).join("")
