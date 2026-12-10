@@ -85,6 +85,8 @@
   .msg .who { color: var(--gold2); }
   .msg .body { margin-top: 4px; white-space: pre-wrap; word-break: break-all; }
   .reply { display: flex; gap: 8px; margin-top: 8px; align-items: flex-end; }
+  .bimg { width: 44px; height: 44px; object-fit: contain; vertical-align: middle; margin-right: 8px; border-radius: 4px; background: #0b0806; }
+  .trl { font-size: 13px; color: var(--muted, #8c8170); display: flex; align-items: center; gap: 6px; } .trl input { width: auto; }
   textarea { flex: 1; background: var(--panel2); border: 0; border-radius: 8px; color: var(--text); font: inherit;
     padding: 8px 10px; outline: none; resize: none; }
   .note { color: var(--muted); font-size: 13px; padding: 8px 6px; }
@@ -370,7 +372,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v25";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v27";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -899,7 +901,7 @@ function drawConv() {
   box.innerHTML = conv.msgs === null ? `<div class="empty">불러오는 중…</div>`
     : conv.err ? `<div class="empty">${esc(conv.err)}</div>`
     : conv.msgs.length ? conv.msgs.map(m => m.n ? `<div class="bub notice">${esc(m.t)}</div>`
-      : `<div class="bub ${m.m ? "me" : ""}">${esc(m.t)}${m.at ? `<span class="t">${esc(m.at)}</span>` : ""}</div>`).join("")
+      : `<div class="bub ${m.m ? "me" : ""}">${m.im ? `<img class="bimg" src="${esc(m.im)}" alt="" onerror="this.remove()">` : ""}${esc(m.t)}${m.at ? `<span class="t">${esc(m.at)}</span>` : ""}</div>`).join("")
     : `<div class="empty">대화 내용이 없습니다.</div>`;
   box.scrollTop = box.scrollHeight;
   const room = roomNow();
@@ -908,10 +910,12 @@ function drawConv() {
     + (canWrite(conv.s) && String(r.k).startsWith("m:") ? `<button class="act" id="convWrite">새 쪽지 · CP 보내기</button>` : "");
   $("convFoot").innerHTML = (acts ? `<div class="acts">${acts}</div>` : "")
     + (r.c ? `<div class="reply" style="margin-top:0"><textarea id="convText" rows="1" placeholder="메시지">${esc(convDraft)}</textarea><button class="act" id="convSend">보내기</button></div>
+      <div class="reply" style="margin-top:0"><label class="trl"><input type="checkbox" id="convTr" ${trOn(conv.s) ? "checked" : ""}> 한→영 번역해서 보내기</label></div>
       <div class="reply"><button class="act room" id="convRoom">${room ? "방 보내기 · " + esc(room.r) + (room.p ? " / " + esc(room.p) : "") : "방 보내기 (방제 없음)"}</button></div>`
       : `<div class="note">${esc(r.n || "이 대화에는 보낼 수 없습니다")}</div>`);
   const t = $("convText");
   if (t) t.oninput = () => { convDraft = t.value; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 140) + "px"; };
+  if ($("convTr")) $("convTr").onchange = () => localStorage.setItem("diassit_tr_" + conv.s, $("convTr").checked ? "1" : "");
   if ($("convSend")) $("convSend").onclick = () => convSend(($("convText").value || "").trim());
   if ($("convRoom")) $("convRoom").onclick = () => { const x = roomNow();
     if (!x) { toast("보낼 방제가 없습니다. 접속 탭에서 방을 만들거나 방제 칸을 채워 주세요"); return; } convSend(roomMsg(x), true); };
@@ -919,10 +923,12 @@ function drawConv() {
   if ($("convSite")) $("convSite").onclick = () => { if (tg && tg.openLink && IN_TG) tg.openLink(r.url); else window.open(r.url, "_blank"); };
   $("convFoot").querySelectorAll("button.do").forEach(b => b.onclick = () => convAct(r.x[+b.dataset.i]));
 }
+// 한→영 번역 (사용자 2026-12-10): 사이트마다 켜 둔 것을 폰에 기억, 번역은 PC가 해서 보냄
+function trOn(s) { return localStorage.getItem("diassit_tr_" + s) === "1"; }
 async function convSend(text, isRoom) {
   if (!text) { toast("보낼 말을 적어 주세요"); return; }
   const c = conv;
-  const d = await call({ a: "csend", s: c.s, k: c.row.k, t: text });
+  const d = await call({ a: "csend", s: c.s, k: c.row.k, t: text, tr: trOn(c.s) ? 1 : 0 });
   if (!d || !d.ok || !conv || conv !== c) return;
   if (!isRoom) convDraft = "", $("convText") && ($("convText").value = "");
   conv.msgs = d.msgs || conv.msgs; conv.row = d.row || conv.row; drawConv();
@@ -933,6 +939,7 @@ function convAct(x) {
   const [key, label, confirmText, secret] = x, c = conv;
   const go = async code => {
     const d = await call({ a: "cact", s: c.s, k: c.row.k, x: key, c: code || "" });
+    if (d && d.ok && conv === c && d.gone) { showConv(false); loadChats(true); return; }   // 수락·거절한 오퍼는 목록에서 빠짐
     if (d && d.ok && conv === c) { conv.msgs = d.msgs || conv.msgs; conv.row = d.row || conv.row; drawConv(); loadChats(true); }
   };
   const withSecret = () => {
