@@ -490,7 +490,7 @@ function roomLabels() {
 $("roomName").addEventListener("input", roomLabels); $("roomPw").addEventListener("input", roomLabels);
 
 // ---------------------------------------------------------------- 내 판매글 (2026-12-10): 보기·끌올·수정·삭제
-let tradeView = "msg", posts = null, postSite = "";
+let tradeView = "msg", posts = null, postSite = "", postSt = {};
 document.querySelectorAll("#tradeView .chip").forEach(b => b.onclick = () => {
   tradeView = b.dataset.v;
   document.querySelectorAll("#tradeView .chip").forEach(x => x.classList.toggle("sel", x === b));
@@ -502,23 +502,26 @@ async function loadPosts() {
   $("postList").innerHTML = `<div class="empty">사이트에서 내 글을 받는 중… (사이트가 많으면 30초쯤)</div>`;
   const d = await call({ a: "posts" });
   posts = d && d.ok ? d.posts || [] : [];
+  postSt = d && d.st ? d.st : {};
   drawPosts();
 }
 $("btnPosts").onclick = loadPosts;
 function drawPosts() {
   const list = posts || [];
-  const sites = [...new Set(list.map(p => p.s))];
-  // 사이트별로만 본다 (사용자 2026-12-10: '전체'는 필요 없음)
-  if (!sites.includes(postSite)) postSite = sites[0] || "";
+  // 사이트별로만 본다 (사용자 2026-12-10: '전체'는 필요 없음). 글이 없거나 로그인 안 된 사이트도 칸을 보여 까닭을 적는다
+  const sites = [...new Set(list.map(p => p.s).concat(Object.keys(postSt)))];
+  if (!sites.includes(postSite)) postSite = sites.find(x => list.some(p => p.s === x)) || sites[0] || "";
   $("postTabs").innerHTML = sites.map(x => [x, list.filter(p => p.s === x).length])
-    .map(([k, c]) => `<button class="chip ${k === postSite ? "sel" : ""}" data-s="${esc(k)}">${esc(k)} ${c}</button>`).join("");
+    .map(([k, c]) => `<button class="chip ${k === postSite ? "sel" : ""}" data-s="${esc(k)}">${esc(k)} ${c || "–"}</button>`).join("");
   $("postTabs").querySelectorAll(".chip").forEach(b => b.onclick = () => { postSite = b.dataset.s; drawPosts(); });
   if (posts === null) { $("postList").innerHTML = `<div class="empty">[내 글 불러오기]를 누르세요.</div>`; return; }
   $("postList").innerHTML = list.length ? list.map((p, i) => p.s !== postSite ? "" : `
     <div class="post"><div class="head"><span class="site">${esc(p.s)}</span></div>
     <div class="title" data-i="${i}">${esc(p.t)}</div><div class="sub">${esc(p.d || "")}</div>
     <div class="btns">${(p.x || []).map(x => `<button class="act ${x[0] === "del" ? "red" : ""}" data-i="${i}" data-x="${x[0]}">${esc(x[1])}</button>`).join("")}</div></div>`).join("")
-    : `<div class="empty">올린 글이 없습니다.<br>(PC 디아씻 각 사이트 화면에 로그인되어 있어야 보입니다)</div>`;
+    : "";
+  if (!list.some(p => p.s === postSite))
+    $("postList").innerHTML = `<div class="empty">${esc(postSite ? postSite + ": " + (postSt[postSite] || "올린 글 없음") : "올린 글이 없습니다.")}<br>(PC 디아씻 각 사이트 화면에 로그인되어 있어야 보입니다)</div>`;
   $("postList").querySelectorAll(".title").forEach(t => t.onclick = () => {
     const u = list[+t.dataset.i].u; if (!u) return;
     if (tg && tg.openLink && IN_TG) tg.openLink(u); else window.open(u, "_blank");
