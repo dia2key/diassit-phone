@@ -42,8 +42,9 @@
     border-radius: 2px; background: var(--warn); box-shadow: 0 0 8px var(--warn); }
   main { padding: 8px 12px 120px; }
   .page { display: none; } .page.sel { display: block; }
-  .chips { display: flex; gap: 8px; margin: 4px 4px 10px; }
-  .chip { background: var(--panel); color: var(--muted); border: 0; border-radius: 16px; padding: 6px 14px; font: inherit; }
+  .chips { display: flex; gap: 8px; margin: 4px 4px 10px; overflow-x: auto; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; white-space: nowrap; background: var(--panel); color: var(--muted); border: 0; border-radius: 16px; padding: 6px 14px; font: inherit; }
   .chip.sel { color: var(--bg); background: var(--gold); }
   .row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--panel);
     border-radius: 10px; margin-bottom: 6px; }
@@ -98,11 +99,28 @@
   .home .act { padding: 6px 12px; font-size: 13px; }
   footer .act.go { display: none; background: var(--gold); color: var(--bg); }
   footer.drop .act.go { display: block; }
+  /* 트레이드: 대화 | 내 판매글 (2026-12-10) */
+  .post { background: var(--panel); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .post .head { display: flex; gap: 8px; font-size: 12px; color: var(--muted); }
+  .post .site { color: var(--gold); }
+  .post .title { margin-top: 3px; color: var(--text); word-break: break-all; }
+  .post .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .post .btns { display: flex; gap: 8px; margin-top: 8px; }
+  .post .btns .act { padding: 6px 12px; font-size: 13px; }
+  .act.red { color: var(--red); }
+  .act.room { color: var(--warn); white-space: nowrap; }
+  #sheet { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: none; align-items: flex-end; z-index: 8; }
+  #sheet .box { width: 100%; background: var(--panel); border-radius: 14px 14px 0 0; padding: 14px 14px 18px; max-height: 92vh; overflow: auto; }
+  #sheet h3 { margin: 0 0 4px; font-size: 15px; color: var(--gold2); font-weight: normal; }
+  #sheet .sub { color: var(--muted); font-size: 12px; word-break: break-all; }
+  #sheet input, #sheet textarea { background: var(--panel2); }
+  #sheet textarea { width: 100%; min-height: 220px; margin-top: 4px; }
   #toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: var(--panel2);
     color: var(--gold2); padding: 8px 16px; border-radius: 16px; display: none; font-size: 14px; }
 </style>
 </head>
 <body>
+<div id="sheet"><div class="box" id="sheetBox"></div></div>
 <div id="splash"><canvas id="logoSplash" width="1" height="1"></canvas></div>
 <header><h1><canvas id="logoHead" width="1" height="1" aria-label="DIASSIT"></canvas></h1><span class="live" id="live" hidden></span><span class="when" id="when"></span></header>
 <div class="home" id="home" hidden></div>
@@ -128,9 +146,18 @@
     <div class="note">줄을 누르면 고르기(선택 실행·종료). 방 만들기는 리더(♛) 계정으로. 참가는 위 방제 칸이 차 있으면 그 방으로, 비어 있으면 PC 표의 방제(없으면 리더 방)로 들어갑니다.</div>
   </section>
   <section class="page" id="p-trade">
-    <div class="chips" id="siteTabs"></div>
-    <div id="msgList"></div>
-    <div class="note">PC 디아씻에 로그인된 사이트(카오스큐브·플레이노트·아이템매니아)의 안 읽은 쪽지·거래 대화입니다. 보내기를 누르면 그 사이트로 답장합니다.</div>
+    <div class="chips" id="tradeView"><button class="chip sel" data-v="msg">대화</button><button class="chip" data-v="post">내 판매글</button></div>
+    <div id="viewMsg">
+      <div class="chips" id="siteTabs"></div>
+      <div id="msgList"></div>
+      <div class="note">PC 디아씻에 로그인된 사이트(카오스큐브·플레이노트·아이템매니아)의 안 읽은 쪽지·거래 대화입니다. 보내기를 누르면 그 사이트로 답장합니다. [방 보내기]는 리더 방제·비번(위 접속 탭 방제 칸이 차 있으면 그것)을 바로 답장으로 보냅니다.</div>
+    </div>
+    <div id="viewPost" hidden>
+      <div class="bar"><button class="act" id="btnPosts">내 글 불러오기</button></div>
+      <div class="chips" id="postTabs"></div>
+      <div id="postList"></div>
+      <div class="note">PC 디아씻에 로그인된 사이트의 내 글입니다. 끌올·재등록은 사이트 시간 규칙을 따르고, 삭제는 되돌릴 수 없습니다. 플레이노트 재등록·가격 수정은 거래 액션을 씁니다.</div>
+    </div>
   </section>
 </main>
 <footer id="foot">
@@ -264,7 +291,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v10";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v11";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -359,6 +386,7 @@ function drawTrade() {
   const sites = [...new Set(S.m.map(m => m.s))];
   if (site && !sites.includes(site)) site = "";
   $("navTrade").innerHTML = "트레이드" + badge(S.m.length);
+  const room = roomNow();
   $("siteTabs").innerHTML = sites.length > 1 ? [["", "전체", S.m.length], ...sites.map(x => [x, x, S.m.filter(m => m.s === x).length])]
     .map(([k, n, c]) => `<button class="chip ${k === site ? "sel" : ""}" data-s="${esc(k)}">${esc(n)}${badge(c)}</button>`).join("") : "";
   $("siteTabs").querySelectorAll(".chip").forEach(b => b.onclick = () => { site = b.dataset.s; drawTrade(); });
@@ -366,7 +394,8 @@ function drawTrade() {
     <div class="msg"><div class="head"><span class="site">${esc(m.s)}</span><span class="who">${esc(m.f || "?")}</span>
     <span style="margin-left:auto">${ago(m.at)}</span></div><div class="body">${esc(m.t)}</div>
     ${m.x ? `<div class="reply">${m.x.map(x => `<button class="act do" data-i="${i}" data-x="${esc(x[0])}">${esc(x[1])}</button>`).join("")}</div>` : ""}
-    ${m.k ? `<div class="reply"><textarea rows="1" data-i="${i}" placeholder="답장"></textarea><button class="act" data-i="${i}">보내기</button></div>` : ""}</div>`).join("")
+    ${m.k ? `<div class="reply"><textarea rows="1" data-i="${i}" placeholder="답장"></textarea><button class="act" data-i="${i}">보내기</button></div>
+    <div class="reply"><button class="act room" data-i="${i}">${room ? "방 보내기 · " + esc(room.r) + (room.p ? " / " + esc(room.p) : "") : "방 보내기 (방제 없음)"}</button></div>` : ""}</div>`).join("")
     : `<div class="empty">안 읽은 쪽지·진행 중인 거래가 없습니다.<br>[새로고침]으로 사이트를 다시 확인합니다.</div>`;
   // 거래승인·취소제안·CP 수락·반송 (2026-12-09): 되돌릴 수 없어서 한 번 더 묻는다
   $("msgList").querySelectorAll("button.do").forEach(b => b.onclick = () => {
@@ -375,7 +404,12 @@ function drawTrade() {
     const q = `${m.s} · ${m.f || "?"}\n[${x[1]}] 할까요? 되돌릴 수 없습니다.`;
     if (tg && tg.showConfirm) tg.showConfirm(q, ok => { if (ok) go(); }); else if (confirm(q)) go();
   });
-  $("msgList").querySelectorAll(".reply button:not(.do)").forEach(b => b.onclick = () => {
+  $("msgList").querySelectorAll("button.room").forEach(b => b.onclick = () => {
+    const m = S.m[+b.dataset.i], x = roomNow();
+    if (!x) { toast("보낼 방제가 없습니다. 접속 탭에서 방을 만들거나 방제 칸을 채워 주세요"); return; }
+    send({ a: "reply", s: m.s, k: m.k, t: roomMsg(x) });
+  });
+  $("msgList").querySelectorAll(".reply button:not(.do):not(.room)").forEach(b => b.onclick = () => {
     const m = S.m[+b.dataset.i], ta = $("msgList").querySelector(`textarea[data-i="${b.dataset.i}"]`);
     const t = ta.value.trim();
     if (!t) { toast("답장을 적어 주세요"); return; }
@@ -383,6 +417,98 @@ function drawTrade() {
     if (p && p.then) p.then(d => { if (d && d.ok) ta.value = ""; });
   });
   $("msgList").querySelectorAll("textarea").forEach(ta => ta.oninput = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; });
+}
+
+
+// ---------------------------------------------------------------- 방 보내기 (2026-12-10): 거래 대화에 지금 방제·비번을 바로 답장
+function roomNow() {
+  const r = $("roomName").value.trim(), p = $("roomPw").value.trim();
+  if (r) return { r, p };
+  const L = S.a.find(a => a.l);
+  return L && L.r ? { r: L.r, p: L.p || "" } : null;
+}
+function roomMsg(x) { return `방제: ${x.r}` + (x.p ? ` / 비번: ${x.p}` : ""); }
+function roomLabels() {
+  const x = roomNow();
+  document.querySelectorAll("button.room").forEach(b => b.textContent = x ? "방 보내기 · " + x.r + (x.p ? " / " + x.p : "") : "방 보내기 (방제 없음)");
+}
+$("roomName").addEventListener("input", roomLabels); $("roomPw").addEventListener("input", roomLabels);
+
+// ---------------------------------------------------------------- 내 판매글 (2026-12-10): 보기·끌올·수정·삭제
+let tradeView = "msg", posts = null, postSite = "";
+document.querySelectorAll("#tradeView .chip").forEach(b => b.onclick = () => {
+  tradeView = b.dataset.v;
+  document.querySelectorAll("#tradeView .chip").forEach(x => x.classList.toggle("sel", x === b));
+  $("viewMsg").hidden = tradeView !== "msg"; $("viewPost").hidden = tradeView !== "post";
+  if (tradeView === "post" && posts === null) loadPosts();
+});
+async function loadPosts() {
+  if (!API) { toast("내 판매글은 PC 실시간 연결로 연 앱에서만 됩니다"); return; }
+  $("postList").innerHTML = `<div class="empty">사이트에서 내 글을 받는 중… (사이트가 많으면 30초쯤)</div>`;
+  const d = await call({ a: "posts" });
+  posts = d && d.ok ? d.posts || [] : [];
+  drawPosts();
+}
+$("btnPosts").onclick = loadPosts;
+function drawPosts() {
+  const list = posts || [];
+  const sites = [...new Set(list.map(p => p.s))];
+  if (postSite && !sites.includes(postSite)) postSite = "";
+  $("postTabs").innerHTML = sites.length > 1 ? [["", "전체", list.length], ...sites.map(x => [x, x, list.filter(p => p.s === x).length])]
+    .map(([k, n, c]) => `<button class="chip ${k === postSite ? "sel" : ""}" data-s="${esc(k)}">${esc(n)} ${c}</button>`).join("") : "";
+  $("postTabs").querySelectorAll(".chip").forEach(b => b.onclick = () => { postSite = b.dataset.s; drawPosts(); });
+  if (posts === null) { $("postList").innerHTML = `<div class="empty">[내 글 불러오기]를 누르세요.</div>`; return; }
+  $("postList").innerHTML = list.length ? list.map((p, i) => (postSite && p.s !== postSite) ? "" : `
+    <div class="post"><div class="head"><span class="site">${esc(p.s)}</span></div>
+    <div class="title" data-i="${i}">${esc(p.t)}</div><div class="sub">${esc(p.d || "")}</div>
+    <div class="btns">${(p.x || []).map(x => `<button class="act ${x[0] === "del" ? "red" : ""}" data-i="${i}" data-x="${x[0]}">${esc(x[1])}</button>`).join("")}</div></div>`).join("")
+    : `<div class="empty">올린 글이 없습니다.<br>(PC 디아씻 각 사이트 화면에 로그인되어 있어야 보입니다)</div>`;
+  $("postList").querySelectorAll(".title").forEach(t => t.onclick = () => {
+    const u = list[+t.dataset.i].u; if (!u) return;
+    if (tg && tg.openLink && IN_TG) tg.openLink(u); else window.open(u, "_blank");
+  });
+  $("postList").querySelectorAll(".btns .act").forEach(b => b.onclick = () => postButton(list[+b.dataset.i], b.dataset.x));
+}
+function ask(q, go) { if (tg && tg.showConfirm && IN_TG) tg.showConfirm(q, ok => { if (ok) go(); }); else if (confirm(q)) go(); }
+function sheet(html) { $("sheetBox").innerHTML = html; $("sheet").style.display = html ? "flex" : "none"; }
+$("sheet").onclick = e => { if (e.target === $("sheet")) sheet(""); };
+async function postDo(p, x, extra) {
+  const d = await call(Object.assign({ a: "post", s: p.s, k: p.k, x }, extra || {}));
+  if (d && d.ok && x !== "read") { sheet(""); setTimeout(loadPosts, 600); }
+  return d;
+}
+async function postButton(p, x) {
+  const name = (p.x.find(v => v[0] === x) || [x, x])[1];
+  const head = `<h3>${esc(p.s)} · ${esc(name)}</h3><div class="sub">${esc(p.t)}</div>`;
+  if (x === "up") { ask(`${p.s}\n${p.t}\n\n[${name}] 할까요?`, () => postDo(p, "up")); return; }
+  if (x === "del") {
+    if (p.c) {                         // 카오스큐브: 사이트처럼 안전번호 6자리를 매번 (저장 안 함)
+      sheet(head + `<label class="f">안전번호 6자리 (되돌릴 수 없습니다)</label><input id="shSafe" type="password" inputmode="numeric" maxlength="6" autocomplete="off">
+        <div class="bar"><button class="act" id="shNo">취소</button><button class="act red" id="shGo">삭제</button></div>`);
+      $("shNo").onclick = () => sheet("");
+      $("shGo").onclick = () => { const c = $("shSafe").value.trim();
+        if (!/^\d{6}$/.test(c)) { toast("안전번호는 6자리 숫자입니다"); return; } postDo(p, "del", { c }); };
+      $("shSafe").focus();
+    } else ask(`${p.s}\n${p.t}\n\n이 글을 지울까요? 되돌릴 수 없습니다.`, () => postDo(p, "del"));
+    return;
+  }
+  if (x === "edit") {
+    const d = await call({ a: "post", s: p.s, k: p.k, x: "read" });
+    if (!d || !d.ok || !d.post) return;
+    if (p.e === "price") {
+      sheet(head + `<label class="f">판매 가격 (P)</label><input id="shPrice" inputmode="numeric" value="${esc(d.post.p || "")}">
+        <div class="bar"><button class="act" id="shNo">취소</button><button class="act" id="shGo">저장</button></div>`);
+      $("shGo").onclick = () => { const v = $("shPrice").value.replace(/[,\s]/g, "");
+        if (!/^\d+$/.test(v) || +v <= 0) { toast("가격은 숫자로 넣어 주세요"); return; } postDo(p, "edit", { p: v }); };
+    } else {
+      sheet(head + `<label class="f">제목</label><input id="shTitle" value="${esc(d.post.t || "")}">
+        <label class="f">본문</label><textarea id="shBody">${esc(d.post.b || "")}</textarea>
+        <div class="bar"><button class="act" id="shNo">취소</button><button class="act" id="shGo">저장</button></div>`);
+      $("shGo").onclick = () => { const t = $("shTitle").value.trim(), b = $("shBody").value.trim();
+        if (!t || !b) { toast("제목과 본문을 모두 넣어 주세요"); return; } postDo(p, "edit", { t, b }); };
+    }
+    $("shNo").onclick = () => sheet("");
+  }
 }
 
 // ---------------------------------------------------------------- 폰 바탕화면 (2026-12-09)
