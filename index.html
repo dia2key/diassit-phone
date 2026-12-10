@@ -368,7 +368,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v15";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v16";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -779,9 +779,11 @@ if (API && IN_TG && tg.openLink) {
   $("home").hidden = false;
   $("home").innerHTML = `<button class="act" id="btnHome">폰 바탕에 놓기</button><span>버튼은 브라우저로 열기만 합니다. 열린 뒤 직접 홈 화면에 추가</span>`;
   $("btnHome").onclick = () => tg.openLink(location.origin + location.pathname + "?home=1#" + linkHash());
-} else if (!IN_TG && /[?&]home=1/.test(location.search)) {
+} else if (!IN_TG && /[?&]home=1/.test(location.search) && !localStorage.getItem("diassit_home_tip")) {
+  // 바탕화면 아이콘 주소에도 home=1이 남아 늘 보였다 (2026-12-10 사용자 화면) → 한 번 눌러 닫으면 다시 안 보임
   $("home").hidden = false;
-  $("home").textContent = "바탕화면 아이콘 만들기: 삼성 인터넷은 아래 ≡ › 현재 페이지 추가 › 홈 화면, 크롬은 오른쪽 위 ⋮ › 홈 화면에 추가. 텔레그램 간이 화면이면 먼저 ⋮ › 삼성 인터넷(브라우저)에서 열기. PC 디아씻을 다시 켜도 앱이 새 연결 주소를 알아서 찾습니다.";
+  $("home").onclick = () => { localStorage.setItem("diassit_home_tip", "1"); $("home").hidden = true; };
+  $("home").textContent = "바탕화면 아이콘 만들기: 삼성 인터넷은 아래 ≡ › 현재 페이지 추가 › 홈 화면, 크롬은 오른쪽 위 ⋮ › 홈 화면에 추가. 텔레그램 간이 화면이면 먼저 ⋮ › 삼성 인터넷(브라우저)에서 열기. PC 디아씻을 다시 켜도 앱이 새 연결 주소를 알아서 찾습니다. (눌러서 닫기)";
 }
 
 // ---------------------------------------------------------------- 아래 버튼·텔레그램 큰 버튼
