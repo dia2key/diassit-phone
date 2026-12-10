@@ -369,7 +369,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v22";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v23";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -468,7 +468,9 @@ function drawTrade() {
   if (typing && document.activeElement.tagName === "TEXTAREA") return;   // 답장 쓰는 중엔 다시 그리지 않음
   // 실시간 연결이면 PC 사이트 화면 대화 칸을 그대로 (2026-12-10). 텔레그램 버튼으로만 연 앱은 예전 쪽지 목록
   $("chatBox").hidden = !API; $("siteTabs").hidden = !!API; $("msgList").hidden = !!API; $("oldNote").hidden = !!API;
-  if (API) { $("navTrade").innerHTML = "트레이드" + badge(chats ? chatUnread() : S.m.length); return; }
+  // 숫자는 대화 목록 하나로만 센다 (2026-12-10 사용자: 텔레그램으로 열면 숫자 없고 바탕화면 앱은 4 —
+  // 목록을 받기 전엔 PC 새 쪽지 확인 목록(S.m) 개수를 보여 줬는데, 그 목록과 대화 칸이 세는 것이 달랐음)
+  if (API) { $("navTrade").innerHTML = "트레이드" + badge(chats ? chatUnread() : 0); return; }
   const sites = [...new Set(S.m.map(m => m.s))];
   if (site && !sites.includes(site)) site = "";
   $("navTrade").innerHTML = "트레이드" + badge(S.m.length);
@@ -1074,6 +1076,8 @@ drawHead(); drawDrop(); drawAcc(); drawTrade(); updateMain();
 if (API) {
   loadFont(API + "/font/kodia.woff2", { headers: headers() });
   pull();                                         // 버튼을 만든 뒤 바뀐 것(새 쪽지 등)
+  setTimeout(() => loadChats(true), 1500);         // 트레이드 숫자를 처음부터 대화 목록 기준으로
+  setInterval(() => { if (chats === null && !document.hidden) loadChats(true); }, 15000);   // 첫 받기가 실패했으면 다시
   setInterval(pull, 30000);
   setInterval(drawHead, 30000);
   document.addEventListener("visibilitychange", pull);
