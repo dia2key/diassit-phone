@@ -369,7 +369,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v21";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v22";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -384,7 +384,7 @@ function drawHead() {
 let page = "acc";
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   page = b.dataset.p;
-  if (page === "trade" && tradeView === "msg" && API && chats === null) loadChats();
+  if (page === "trade" && tradeView === "msg" && API) loadChats(chats !== null);     // 들어올 때마다 새로 (처음만 '받는 중' 글)
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("sel", x === b));
   document.querySelectorAll(".page").forEach(x => x.classList.toggle("sel", x.id === "p-" + page));
   updateMain();
@@ -601,6 +601,9 @@ function chime(msgs) {
   const fresh = keys.filter(k => !heard.has(k));
   keys.forEach(k => heard.add(k));
   if (fresh.length && soundOn) { announce(fresh.map(k => k.split("|")[0])); toast(`새 거래 소식 ${fresh.length}건`, 4000); }
+  // PC가 새 소식을 찾으면 대화 목록도 바로 다시 받는다 (2026-12-10 사용자: 쪽지가 왔는데 트레이드 숫자가 안 뜸 —
+  // 숫자는 대화 목록 기준인데 목록은 트레이드 칸을 볼 때 45초마다만 받아서 예전 목록 그대로였음)
+  if (fresh.length && API) setTimeout(() => loadChats(true), 300);
 }
 drawBell();
 
@@ -891,6 +894,8 @@ function convAct(x) {
   };
   ask(`${c.s} · ${c.row.w}\n` + (confirmText || `[${label}] 할까요? 되돌릴 수 없습니다.`), withSecret);
 }
+// 알림을 눌러 앱으로 돌아오면 대화 목록부터 새로 (2026-12-10)
+document.addEventListener("visibilitychange", () => { if (!document.hidden && API && chats !== null) loadChats(true); });
 setInterval(() => {
   if (!API || document.hidden || sending) return;
   const typing = document.activeElement && document.activeElement.id === "convText" && $("convText").value;
