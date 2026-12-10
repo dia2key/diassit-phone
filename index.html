@@ -121,8 +121,35 @@
   #sheet .sub { color: var(--muted); font-size: 12px; word-break: break-all; }
   #sheet input, #sheet textarea { background: var(--panel2); }
   #sheet textarea { width: 100%; min-height: 220px; margin-top: 4px; }
+  /* 사이트 대화 (2026-12-10): PC 사이트 화면 대화 칸과 같은 목록·거르기·버튼 */
+  .crow { padding: 9px 12px; background: var(--panel); border-radius: 10px; margin-bottom: 5px; }
+  .crow .l1 { display: flex; gap: 6px; font-size: 13px; color: var(--muted); min-width: 0; }
+  .crow .l1 .who { color: var(--gold2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; max-width: 45%; }
+  .crow .l1 .st { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crow .l1 .at { margin-left: auto; flex: none; }
+  .crow .l2 { margin-top: 2px; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #chatFilters .chip { padding: 5px 12px; font-size: 14px; }
+  .crow.new { background: var(--panel2); }
+  .crow.new .l2 { color: var(--gold2); }
+  .crow .red { color: #e0524a; }
+  #conv { position: fixed; inset: 0; background: var(--bg); z-index: 6; display: none; flex-direction: column; }
+  #conv .top { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px; background: var(--panel); }
+  #conv .back { border: 0; background: none; color: var(--gold2); font-size: 26px; line-height: 1; padding: 0 8px 2px; }
+  #conv .who { color: var(--gold2); }
+  #conv .sub { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #conv .msgs { flex: 1; overflow-y: auto; padding: 10px 12px; }
+  .bub { max-width: 80%; margin: 4px 0; padding: 7px 11px; border-radius: 12px; white-space: pre-wrap; word-break: break-all;
+    background: #2a241c; color: #e6dcc8; }
+  .bub.me { margin-left: auto; background: #4a3516; color: #f3e2b8; }
+  .bub .t { display: block; color: #8c8170; font-size: 11px; margin-top: 2px; }
+  .bub.notice { margin: 8px auto; background: none; color: #8c8170; text-align: center; font-size: 13px; }
+  #conv .foot { padding: 8px 10px 14px; background: var(--panel); }
+  #conv .foot .act, #conv .foot textarea { background: var(--panel2); }
+  #conv .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+  #conv .acts .act { padding: 8px 12px; font-size: 13px; }
+  #conv .acts .act.info { color: var(--muted); background: none; }
   #toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: var(--panel2);
-    color: var(--gold2); padding: 8px 16px; border-radius: 16px; display: none; font-size: 14px; }
+    color: var(--gold2); padding: 8px 16px; border-radius: 16px; display: none; font-size: 14px; z-index: 9; }
 </style>
 </head>
 <body>
@@ -154,9 +181,15 @@
   <section class="page" id="p-trade">
     <div class="chips" id="tradeView"><button class="chip sel" data-v="msg">대화</button><button class="chip" data-v="post">내 판매글</button></div>
     <div id="viewMsg">
+      <div id="chatBox" hidden>
+        <div class="chips" id="chatSites"></div>
+        <div class="chips" id="chatFilters"></div>
+        <div class="note" id="chatNote" hidden></div>
+        <div id="chatList"></div>
+      </div>
       <div class="chips" id="siteTabs"></div>
       <div id="msgList"></div>
-      <div class="note">PC 디아씻에 로그인된 사이트(카오스큐브·플레이노트·아이템매니아)의 안 읽은 쪽지·거래 대화입니다. 보내기를 누르면 그 사이트로 답장합니다. [방 보내기]는 리더 방제·비번(위 접속 탭 방제 칸이 차 있으면 그것)을 바로 답장으로 보냅니다.</div>
+      <div class="note" id="oldNote">PC 디아씻에 로그인된 사이트(카오스큐브·플레이노트·아이템매니아)의 안 읽은 쪽지·거래 대화입니다. 보내기를 누르면 그 사이트로 답장합니다. [방 보내기]는 리더 방제·비번(위 접속 탭 방제 칸이 차 있으면 그것)을 바로 답장으로 보냅니다.</div>
     </div>
     <div id="viewPost" hidden>
       <div class="bar"><button class="act" id="btnPosts">내 글 불러오기</button></div>
@@ -173,6 +206,9 @@
   <button class="act" id="btnStatus">상태</button>
   <button class="act stop" id="btnStop">정지</button>
 </footer>
+<div id="conv"><div class="top"><button class="back" id="convBack">‹</button><div style="min-width:0;flex:1">
+  <div class="who" id="convWho"></div><div class="sub" id="convSub"></div></div></div>
+  <div class="msgs" id="convMsgs"></div><div class="foot" id="convFoot"></div></div>
 <div id="toast"></div>
 <div id="shot"><img id="shotImg" alt=""></div>
 <script>
@@ -260,21 +296,23 @@ function applyState(st) {
 }
 let sending = false;
 async function call(obj) {
-  if (sending) { toast("앞 명령을 보내는 중입니다"); return null; }
+  const quiet = !!obj._quiet;           // 저절로 다시 받기 (글 안 띄움)
+  if (sending) { if (!quiet) toast("앞 명령을 보내는 중입니다"); return null; }
   sending = true;
-  if (obj.a !== "status") toast("보내는 중…", 20000);
+  if (obj.a !== "status" && !quiet) toast(obj._wait || "보내는 중…", 20000);
   try {
-    const r = await fetch(API + "/api/cmd", { method: "POST", headers: headers(), body: JSON.stringify(obj) });
+    const body = Object.assign({}, obj); delete body._quiet; delete body._again; delete body._wait;
+    const r = await fetch(API + "/api/cmd", { method: "POST", headers: headers(), body: JSON.stringify(body) });
     const d = await r.json();
     setLive(true);
     if (d.img) { $("shotImg").src = "data:image/jpeg;base64," + d.img; $("shot").style.display = "flex"; }
     if (d.state) applyState(d.state);
-    if (d.text) toast(d.text, 4000); else $("toast").style.display = "none";
+    if (d.text && (!quiet || !d.ok)) toast(d.text, 4000); else if (!quiet) $("toast").style.display = "none";
     return d;
   } catch (e) {
     setLive(false);
     if (!obj._again && await relocate()) { sending = false; return call(Object.assign({}, obj, { _again: 1 })); }
-    toast("PC와 연결이 안 됩니다. 디아씻이 꺼졌으면 켜고, 텔레그램 [디아씻 열기]로 다시 여세요.", 5000);
+    if (!quiet) toast("PC와 연결이 안 됩니다. 디아씻이 꺼졌으면 켜고, 텔레그램 [디아씻 열기]로 다시 여세요.", 5000);
     return null;
   } finally { sending = false; }
 }
@@ -330,7 +368,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v13";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v14";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -345,6 +383,7 @@ function drawHead() {
 let page = "acc";
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   page = b.dataset.p;
+  if (page === "trade" && tradeView === "msg" && API && chats === null) loadChats();
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("sel", x === b));
   document.querySelectorAll(".page").forEach(x => x.classList.toggle("sel", x.id === "p-" + page));
   updateMain();
@@ -426,6 +465,9 @@ const drafts = {};               // 대화 표 → 쓰던 답장 (30초마다 �
 function drawTrade() {
   const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest("#msgList");
   if (typing && document.activeElement.tagName === "TEXTAREA") return;   // 답장 쓰는 중엔 다시 그리지 않음
+  // 실시간 연결이면 PC 사이트 화면 대화 칸을 그대로 (2026-12-10). 텔레그램 버튼으로만 연 앱은 예전 쪽지 목록
+  $("chatBox").hidden = !API; $("siteTabs").hidden = !!API; $("msgList").hidden = !!API; $("oldNote").hidden = !!API;
+  if (API) { $("navTrade").innerHTML = "트레이드" + badge(chats ? chatUnread() : S.m.length); return; }
   const sites = [...new Set(S.m.map(m => m.s))];
   if (site && !sites.includes(site)) site = "";
   $("navTrade").innerHTML = "트레이드" + badge(S.m.length);
@@ -530,6 +572,7 @@ document.querySelectorAll("#tradeView .chip").forEach(b => b.onclick = () => {
   document.querySelectorAll("#tradeView .chip").forEach(x => x.classList.toggle("sel", x === b));
   $("viewMsg").hidden = tradeView !== "msg"; $("viewPost").hidden = tradeView !== "post";
   if (tradeView === "post" && posts === null) loadPosts();
+  if (tradeView === "msg" && API && chats === null) loadChats();
 });
 async function loadPosts() {
   if (!API) { toast("내 판매글은 PC 실시간 연결로 연 앱에서만 됩니다"); return; }
@@ -604,6 +647,126 @@ async function postButton(p, x) {
   }
 }
 
+
+// ---------------------------------------------------------------- 사이트 대화 (2026-12-10)
+// 사용자: 카큐 경매·역경매·쪽지를 PC 디아씻과 똑같이, 트레더리는 오퍼 받은 아이템과 상대가 부른 값.
+// PC 각 사이트 화면의 대화 칸(거르기·목록·대화·보내기·버튼)을 그대로 받아 그린다. 줄을 누르면 전체 대화.
+var chats = null, chatSite = "", conv = null, convDraft = "";
+var chatFilter = {};                   // 사이트 → 고른 거르기 번호
+function chatUnread() { return (chats || []).reduce((n, c) => n + c.r.filter(r => r.u).length, 0); }
+async function loadChats(quiet) {
+  if (!API) return;
+  if (!quiet && chats === null) $("chatList").innerHTML = `<div class="empty">사이트 대화를 받는 중…</div>`;
+  const d = await call({ a: "chats", _quiet: quiet, _wait: "사이트 대화 받는 중…" });
+  if (d && d.ok) {
+    const before = chats ? new Set(chats.flatMap(c => c.r.filter(r => r.u).map(r => c.s + "|" + r.k + "|" + r.at))) : null;
+    chats = d.chats || [];
+    const now = chats.flatMap(c => c.r.filter(r => r.u).map(r => c.s + "|" + r.k + "|" + r.at));
+    if (before && soundOn && now.some(k => !before.has(k))) beep();
+    drawChats(); drawTrade();
+  } else if (chats === null) $("chatList").innerHTML = `<div class="empty">대화를 못 받았습니다. [새로고침]을 눌러 보세요.</div>`;
+}
+function drawChats() {
+  if (!chats) return;
+  if (!chats.length) { $("chatSites").innerHTML = ""; $("chatFilters").innerHTML = "";
+    $("chatList").innerHTML = `<div class="empty">PC 디아씻에 대화 칸이 있는 사이트가 없습니다.</div>`; return; }
+  if (!chats.some(c => c.s === chatSite)) chatSite = (chats.find(c => c.r.some(r => r.u)) || chats.find(c => c.r.length) || chats[0]).s;
+  $("chatSites").innerHTML = chats.map(c => `<button class="chip ${c.s === chatSite ? "sel" : ""}" data-s="${esc(c.s)}">${esc(c.s)}${badge(c.r.filter(r => r.u).length)}</button>`).join("");
+  $("chatSites").querySelectorAll(".chip").forEach(b => b.onclick = () => { chatSite = b.dataset.s; drawChats(); });
+  const c = chats.find(x => x.s === chatSite);
+  const fi = Math.min(chatFilter[c.s] || 0, Math.max(0, c.f.length - 1));
+  $("chatFilters").innerHTML = c.f.length > 1 ? c.f.map((f, i) => `<button class="chip ${i === fi ? "sel" : ""}" data-i="${i}">${esc(f)}${badge(c.r.filter(r => r.u && r.fl.includes(i)).length)}</button>`).join("") : "";
+  $("chatFilters").querySelectorAll(".chip").forEach(b => b.onclick = () => { chatFilter[c.s] = +b.dataset.i; drawChats(); });
+  $("chatNote").hidden = !c.e; $("chatNote").textContent = c.e || "";
+  const rows = c.r.filter(r => !c.f.length || r.fl.includes(fi));
+  $("chatList").innerHTML = rows.length ? rows.map(r => `<div class="crow ${r.u ? "new" : ""}" data-k="${esc(r.k)}">
+    <div class="l1">${r.u ? `<span class="red">●</span>` : ""}<span class="who">${esc(r.w)}</span><span class="st">${esc(r.st)}</span><span class="at">${esc(r.at)}</span></div>
+    ${r.t ? `<div class="l2">${esc(r.t)}</div>` : ""}</div>`).join("")
+    : `<div class="empty">${c.e ? "" : "이 칸에 대화가 없습니다."}</div>`;
+  $("chatList").querySelectorAll(".crow").forEach(el => el.onclick = () => openConv(c.s, c.r.find(r => r.k === el.dataset.k)));
+}
+function showConv(on) { $("conv").style.display = on ? "flex" : "none"; if (!on) { conv = null; drawChats(); } }
+$("convBack").onclick = () => showConv(false);
+window.addEventListener("popstate", () => { if (conv) showConv(false); });
+async function openConv(s, row, quiet) {
+  if (!row) return;
+  if (!conv) { try { history.pushState({ conv: 1 }, ""); } catch (e) {} }
+  const same = conv && conv.s === s && conv.row.k === row.k;
+  if (!same) convDraft = "";
+  conv = { s, row, msgs: same ? conv.msgs : null };
+  $("conv").style.display = "flex";
+  drawConv();
+  const d = await call({ a: "chat", s, k: row.k, _quiet: quiet, _wait: "대화 불러오는 중…" });
+  if (!conv || conv.s !== s || conv.row.k !== row.k) return;
+  if (d && d.ok) { conv.msgs = d.msgs || []; conv.row = d.row || row; markRead(s, row.k); drawConv(); }
+  else if (!conv.msgs) { conv.msgs = []; conv.err = d ? d.text : "PC와 연결이 안 됩니다"; drawConv(); }
+}
+function markRead(s, k) {
+  const c = chats && chats.find(x => x.s === s), r = c && c.r.find(x => x.k === k);
+  if (r && r.u) { r.u = 0; drawTrade(); }
+}
+function drawConv() {
+  if (!conv) return;
+  const r = conv.row, ta = $("convText");
+  if (ta) convDraft = ta.value;
+  $("convWho").textContent = r.w + "  ·  " + conv.s;
+  $("convSub").textContent = [r.t, r.st].filter(Boolean).join(" · ");
+  const box = $("convMsgs");
+  box.innerHTML = conv.msgs === null ? `<div class="empty">불러오는 중…</div>`
+    : conv.err ? `<div class="empty">${esc(conv.err)}</div>`
+    : conv.msgs.length ? conv.msgs.map(m => m.n ? `<div class="bub notice">${esc(m.t)}</div>`
+      : `<div class="bub ${m.m ? "me" : ""}">${esc(m.t)}${m.at ? `<span class="t">${esc(m.at)}</span>` : ""}</div>`).join("")
+    : `<div class="empty">대화 내용이 없습니다.</div>`;
+  box.scrollTop = box.scrollHeight;
+  const room = roomNow();
+  const acts = (r.x || []).map((x, i) => x[0] ? `<button class="act do" data-i="${i}">${esc(x[1])}</button>` : `<span class="act info">${esc(x[1])}</span>`).join("")
+    + (r.url ? `<button class="act" id="convSite">사이트에서 열기</button>` : "");
+  $("convFoot").innerHTML = (acts ? `<div class="acts">${acts}</div>` : "")
+    + (r.c ? `<div class="reply" style="margin-top:0"><textarea id="convText" rows="1" placeholder="메시지">${esc(convDraft)}</textarea><button class="act" id="convSend">보내기</button></div>
+      <div class="reply"><button class="act room" id="convRoom">${room ? "방 보내기 · " + esc(room.r) + (room.p ? " / " + esc(room.p) : "") : "방 보내기 (방제 없음)"}</button></div>`
+      : `<div class="note">${esc(r.n || "이 대화에는 보낼 수 없습니다")}</div>`);
+  const t = $("convText");
+  if (t) t.oninput = () => { convDraft = t.value; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 140) + "px"; };
+  if ($("convSend")) $("convSend").onclick = () => convSend(($("convText").value || "").trim());
+  if ($("convRoom")) $("convRoom").onclick = () => { const x = roomNow();
+    if (!x) { toast("보낼 방제가 없습니다. 접속 탭에서 방을 만들거나 방제 칸을 채워 주세요"); return; } convSend(roomMsg(x), true); };
+  if ($("convSite")) $("convSite").onclick = () => { if (tg && tg.openLink && IN_TG) tg.openLink(r.url); else window.open(r.url, "_blank"); };
+  $("convFoot").querySelectorAll("button.do").forEach(b => b.onclick = () => convAct(r.x[+b.dataset.i]));
+}
+async function convSend(text, isRoom) {
+  if (!text) { toast("보낼 말을 적어 주세요"); return; }
+  const c = conv;
+  const d = await call({ a: "csend", s: c.s, k: c.row.k, t: text });
+  if (!d || !d.ok || !conv || conv !== c) return;
+  if (!isRoom) convDraft = "", $("convText") && ($("convText").value = "");
+  conv.msgs = d.msgs || conv.msgs; conv.row = d.row || conv.row; drawConv();
+  loadChats(true);
+}
+// 거래승인·취소제안·CP 수락·반송 등: PC와 같게 한 번 더 묻고, 안전번호가 필요하면 받는다
+function convAct(x) {
+  const [key, label, confirmText, secret] = x, c = conv;
+  const go = async code => {
+    const d = await call({ a: "cact", s: c.s, k: c.row.k, x: key, c: code || "" });
+    if (d && d.ok && conv === c) { conv.msgs = d.msgs || conv.msgs; conv.row = d.row || conv.row; drawConv(); loadChats(true); }
+  };
+  const withSecret = () => {
+    if (!secret) { go(""); return; }
+    sheet(`<h3>${esc(label)}</h3><div class="sub">${esc(c.s)} · ${esc(c.row.w)}</div>
+      <label class="f">${esc(secret)}</label><input id="shSafe" type="password" inputmode="numeric" maxlength="10" autocomplete="off">
+      <div class="bar"><button class="act" id="shNo">취소</button><button class="act" id="shGo">${esc(label)}</button></div>`);
+    $("shNo").onclick = () => sheet("");
+    $("shGo").onclick = () => { const v = $("shSafe").value.trim(); if (!v) { toast("값을 넣어 주세요"); return; } sheet(""); go(v); };
+    setTimeout(() => $("shSafe") && $("shSafe").focus(), 50);
+  };
+  ask(`${c.s} · ${c.row.w}\n` + (confirmText || `[${label}] 할까요? 되돌릴 수 없습니다.`), withSecret);
+}
+setInterval(() => {
+  if (!API || document.hidden || sending) return;
+  const typing = document.activeElement && document.activeElement.id === "convText" && $("convText").value;
+  if (conv && !typing) openConv(conv.s, conv.row, true);
+  else if (!conv && page === "trade" && tradeView === "msg") loadChats(true);
+}, 45000);
+
 // ---------------------------------------------------------------- 폰 바탕화면 (2026-12-09)
 // 텔레그램 안: [바탕에 놓기] → 크롬으로 열림 → 크롬 ⋮ › 홈 화면에 추가. 크롬 안: 안내만
 function linkHash() {
@@ -622,7 +785,7 @@ if (API && IN_TG && tg.openLink) {
 }
 
 // ---------------------------------------------------------------- 아래 버튼·텔레그램 큰 버튼
-$("btnRefresh").onclick = () => send({ a: "refresh" });
+$("btnRefresh").onclick = () => (page === "trade" && API) ? (tradeView === "post" ? loadPosts() : loadChats()) : send({ a: "refresh" });
 $("btnScreen").onclick = () => send({ a: "screen" });
 $("btnStatus").onclick = () => send({ a: "status" });
 $("btnStop").onclick = () => send({ a: "stop" });
