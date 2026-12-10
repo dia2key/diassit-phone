@@ -185,6 +185,7 @@
       <div id="chatBox" hidden>
         <div class="chips" id="chatSites"></div>
         <div class="chips" id="chatFilters"></div>
+        <div class="bar" id="chatWriteBar" hidden><button class="act go" id="chatWrite">쪽지 쓰기 · CP 보내기</button></div>
         <div class="note" id="chatNote" hidden></div>
         <div id="chatList"></div>
       </div>
@@ -369,7 +370,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v24";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v25";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -816,12 +817,57 @@ function drawChats() {
   $("chatFilters").innerHTML = c.f.length > 1 ? c.f.map((f, i) => `<button class="chip ${i === fi ? "sel" : ""}" data-i="${i}">${esc(f)}${badge(c.r.filter(r => r.u && r.fl.includes(i)).length)}</button>`).join("") : "";
   $("chatFilters").querySelectorAll(".chip").forEach(b => b.onclick = () => { chatFilter[c.s] = +b.dataset.i; drawChats(); });
   $("chatNote").hidden = !c.e; $("chatNote").textContent = c.e || "";
+  $("chatWriteBar").hidden = !canWrite(c.s);
+  $("chatWrite").onclick = () => msgWrite(c.s, null);
   const rows = c.r.filter(r => !c.f.length || r.fl.includes(fi));
   $("chatList").innerHTML = rows.length ? rows.map(r => `<div class="crow ${r.u ? "new" : ""}" data-k="${esc(r.k)}">
     <div class="l1">${r.u ? `<span class="red">●</span>` : ""}<span class="who">${esc(r.w)}</span><span class="st">${esc(r.st)}</span><span class="at">${esc(r.at)}</span></div>
     ${r.t ? `<div class="l2">${esc(r.t)}</div>` : ""}</div>`).join("")
     : `<div class="empty">${c.e ? "" : "이 칸에 대화가 없습니다."}</div>`;
   $("chatList").querySelectorAll(".crow").forEach(el => el.onclick = () => openConv(c.s, c.r.find(r => r.k === el.dataset.k)));
+}
+// ---------------------------------------------------------------- 쪽지 쓰기 · CP 보내기 (사용자 2026-12-10, 카큐)
+// 받는 사람은 닉네임으로 찾는다(카큐는 닉네임 전체가 똑같아야 나옴). CP를 넣으면 안심비밀번호 6자리. 비밀번호는 폰에 남기지 않는다
+function canWrite(s) { return !!(API && S && (S.mc || []).includes(s)); }
+function msgWrite(s, to) {
+  if (!canWrite(s)) { toast("PC 디아씻을 새 판으로 업데이트하고 로그인하세요"); return; }
+  let pick = to ? [to] : [], sel = to ? to.id : "";
+  sheet(`<h3>${esc(s)} · 쪽지 쓰기</h3>
+    <label class="f">받는 사람 (닉네임 전체)</label>
+    <div class="reply" style="margin-top:0"><input id="mwNick" value="${esc(to ? to.nick : "")}" placeholder="닉네임"><button class="act" id="mwFind" style="white-space:nowrap;flex:none">찾기</button></div>
+    <div class="chips" id="mwWho"></div>
+    <label class="f">내용 (600바이트까지, 한글 약 200자)</label><textarea id="mwText" style="min-height:22vh"></textarea>
+    <label class="f">CP (비우면 쪽지만, 100~5,000,000)</label><input id="mwCp" inputmode="numeric" placeholder="0">
+    <div id="mwSafeBox" hidden><label class="f">안심비밀번호 6자리</label><input id="mwSafe" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div>
+    <div class="sub">CP를 보내면 상대가 수락한 뒤 내가 [CP 거래완료]를 눌러야 CP가 넘어갑니다.</div>
+    <div class="bar"><button class="act" id="mwNo">닫기</button><button class="act go" id="mwGo">보내기</button></div>`);
+  const drawWho = () => {
+    $("mwWho").innerHTML = pick.map(u => `<button class="chip ${u.id === sel ? "sel" : ""}" data-id="${esc(u.id)}">${esc(u.nick)} #${esc(u.id)}</button>`).join("");
+    $("mwWho").querySelectorAll(".chip").forEach(b => b.onclick = () => { sel = b.dataset.id; drawWho(); });
+  };
+  const cp = () => +($("mwCp").value.replace(/[,\s]/g, "") || 0);
+  drawWho();
+  $("mwCp").oninput = () => { $("mwSafeBox").hidden = !cp(); };
+  $("mwNo").onclick = () => sheet("");
+  $("mwFind").onclick = async () => {
+    const q = $("mwNick").value.trim();
+    if (!q) { toast("닉네임을 넣어 주세요"); return; }
+    const d = await call({ a: "ufind", s, q, _wait: "찾는 중…" });
+    if (d && d.ok) { pick = d.users || []; sel = pick.length === 1 ? pick[0].id : ""; drawWho(); }
+  };
+  $("mwGo").onclick = () => {
+    const t = $("mwText").value.trim(), n = cp(), c = n ? $("mwSafe").value.trim() : "";
+    const u = pick.find(x => x.id === sel);
+    if (!u) { toast("받는 사람을 찾아 골라 주세요"); return; }
+    if (!t) { toast("내용을 넣어 주세요"); return; }
+    if (new TextEncoder().encode(t).length > 600) { toast("내용이 600바이트를 넘습니다"); return; }
+    if (isNaN(n) || (n && (n < 100 || n > 5000000))) { toast("CP는 100~5,000,000 사이로 넣어 주세요"); return; }
+    if (n && !/^\d{6}$/.test(c)) { toast("안심비밀번호 6자리를 넣어 주세요"); return; }
+    ask(`${u.nick}님에게 쪽지를 보낼까요?` + (n ? `\n\nCP ${n.toLocaleString()} 같이 보냄 (상대 수락 → 내가 [CP 거래완료]해야 넘어감)` : "") + `\n\n${t.slice(0, 120)}`, async () => {
+      const d = await call({ a: "msgw", s, r: u.id, t, cp: n, c, _wait: "보내는 중…" });
+      if (d && d.ok) { sheet(""); setTimeout(() => { loadChats(true); if (conv) openConv(conv.s, conv.row, true); }, 800); }
+    });
+  };
 }
 function showConv(on) { $("conv").style.display = on ? "flex" : "none"; if (!on) { conv = null; drawChats(); } }
 $("convBack").onclick = () => showConv(false);
@@ -858,7 +904,8 @@ function drawConv() {
   box.scrollTop = box.scrollHeight;
   const room = roomNow();
   const acts = (r.x || []).map((x, i) => x[0] ? `<button class="act do" data-i="${i}">${esc(x[1])}</button>` : `<span class="act info">${esc(x[1])}</span>`).join("")
-    + (r.url ? `<button class="act" id="convSite">사이트에서 열기</button>` : "");
+    + (r.url ? `<button class="act" id="convSite">사이트에서 열기</button>` : "")
+    + (canWrite(conv.s) && String(r.k).startsWith("m:") ? `<button class="act" id="convWrite">새 쪽지 · CP 보내기</button>` : "");
   $("convFoot").innerHTML = (acts ? `<div class="acts">${acts}</div>` : "")
     + (r.c ? `<div class="reply" style="margin-top:0"><textarea id="convText" rows="1" placeholder="메시지">${esc(convDraft)}</textarea><button class="act" id="convSend">보내기</button></div>
       <div class="reply"><button class="act room" id="convRoom">${room ? "방 보내기 · " + esc(room.r) + (room.p ? " / " + esc(room.p) : "") : "방 보내기 (방제 없음)"}</button></div>`
@@ -868,6 +915,7 @@ function drawConv() {
   if ($("convSend")) $("convSend").onclick = () => convSend(($("convText").value || "").trim());
   if ($("convRoom")) $("convRoom").onclick = () => { const x = roomNow();
     if (!x) { toast("보낼 방제가 없습니다. 접속 탭에서 방을 만들거나 방제 칸을 채워 주세요"); return; } convSend(roomMsg(x), true); };
+  if ($("convWrite")) $("convWrite").onclick = () => msgWrite(conv.s, { id: String(r.k).split(":")[1], nick: r.w });
   if ($("convSite")) $("convSite").onclick = () => { if (tg && tg.openLink && IN_TG) tg.openLink(r.url); else window.open(r.url, "_blank"); };
   $("convFoot").querySelectorAll("button.do").forEach(b => b.onclick = () => convAct(r.x[+b.dataset.i]));
 }
