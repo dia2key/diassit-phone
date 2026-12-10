@@ -108,16 +108,16 @@
 <div class="home" id="home" hidden></div>
 <div class="busy" id="busy" hidden></div>
 <nav>
-  <button data-p="drop" class="sel">드랍</button>
-  <button data-p="acc">접속·방</button>
+  <button data-p="acc" class="sel">접속</button>
+  <button data-p="drop">드랍</button>
   <button data-p="trade" id="navTrade">트레이드</button>
 </nav>
 <main>
-  <section class="page sel" id="p-drop">
+  <section class="page" id="p-drop">
     <div class="chips" id="dropTabs"></div>
     <div id="dropList"></div>
   </section>
-  <section class="page" id="p-acc">
+  <section class="page sel" id="p-acc">
     <div class="two">
       <div><label class="f">방제</label><input id="roomName" autocomplete="off" placeholder="비우면 리더 방제"></div>
       <div><label class="f">비번</label><input id="roomPw" autocomplete="off"></div>
@@ -276,7 +276,7 @@ function drawHead() {
 }
 
 // ---------------------------------------------------------------- 탭
-let page = "drop";
+let page = "acc";
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   page = b.dataset.p;
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("sel", x === b));
