@@ -368,7 +368,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v17";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v18";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -519,7 +519,7 @@ function drawBell() { $("bell").textContent = soundOn ? "🔔" : "🔕"; $("bell
 // 🔔 하나로: 앱 소리 + PC가 텔레그램으로도 알림(폰으로 다른 걸 하거나 화면이 꺼져도 텔레그램 알림음이 울림)
 $("bell").onclick = () => {
   soundOn = !soundOn; localStorage.setItem(SOUND, soundOn ? "1" : "0"); drawBell();
-  if (soundOn) { wakeAudio(); announce(["카오스큐브"]); delete spoke["카오스큐브"]; }
+  if (soundOn) { wakeAudio(); announce(["카오스큐브"]); delete spoke["카오스큐브"]; pushOn(true); }
   if (API) send({ a: "alert", on: soundOn });
   else toast(soundOn ? "알림음 켬" : "알림음 끔", 2000);
 };
@@ -542,6 +542,39 @@ function beep() {
   try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch (e) {}
   try { if (tg && tg.HapticFeedback && IN_TG) tg.HapticFeedback.notificationOccurred("success"); } catch (e) {}
 }
+// ---------------------------------------------------------------- 앱이 닫혀도 알림 (웹 푸시, 2026-12-10)
+// 바탕화면 아이콘(삼성 인터넷·크롬)으로 연 앱에서 🔔를 켜면 이 폰을 PC에 등록 → 새 거래 때 PC가 바로 알림을 보냄.
+// 텔레그램 안 화면은 알림 기능이 없어 바탕화면 아이콘으로 열어야 한다.
+const PUSH_OK = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+function keyBytes(b64) {
+  const s = (b64 + "===".slice((b64.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+}
+let pushTried = false;
+async function pushOn(test) {
+  if (!API || !S.vk) return;
+  if (!PUSH_OK || IN_TG) { if (test) toast("앱이 닫혀도 알림을 받으려면 바탕화면 디아씻 아이콘으로 열어 🔔를 켜 주세요", 5000); return; }
+  try {
+    if (Notification.permission !== "granted") {
+      if (!test) return;                                   // 허락 묻기는 🔔를 눌렀을 때만
+      if (await Notification.requestPermission() !== "granted") { toast("알림을 허락해야 앱이 닫혀도 알림이 옵니다", 5000); return; }
+    }
+    const reg = await navigator.serviceWorker.register("sw.js");
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    const want = keyBytes(S.vk);
+    if (sub && sub.options && sub.options.applicationServerKey) {
+      const have = new Uint8Array(sub.options.applicationServerKey);
+      if (have.length !== want.length || have.some((v, i) => v !== want[i])) { await sub.unsubscribe(); sub = null; }   // 다른 PC 열쇠
+    }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+    if (test) { await call({ a: "push", sub: sub.toJSON(), test: true }); }
+    else await call({ a: "push", sub: sub.toJSON(), _quiet: true });
+  } catch (e) { if (test) toast("알림 등록 실패: " + (e.message || e), 5000); }
+}
+// 켤 때 한 번: 이미 허락했으면 조용히 다시 등록 (PC를 다시 깔았거나 구독이 바뀌어도 이어지게)
+setTimeout(() => { if (soundOn && !pushTried) { pushTried = true; pushOn(false); } }, 4000);
+
 // 사이트 이름을 말로 (사용자 2026-12-10: 카오스큐브=큐브, 트레더리=트디, 플레이노트=노트, 아이템매니아=매냐)
 const SAY = { "카오스큐브": "큐브", "트레더리": "트디", "플레이노트": "노트", "아이템매니아": "매냐", "트레디아": "트레디아" };
 const spoke = {};                    // 사이트 → 마지막으로 말한 시각 (같은 소식을 두 곳에서 알아도 한 번만)
