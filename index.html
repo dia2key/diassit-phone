@@ -368,7 +368,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v16";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v17";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -519,7 +519,7 @@ function drawBell() { $("bell").textContent = soundOn ? "🔔" : "🔕"; $("bell
 // 🔔 하나로: 앱 소리 + PC가 텔레그램으로도 알림(폰으로 다른 걸 하거나 화면이 꺼져도 텔레그램 알림음이 울림)
 $("bell").onclick = () => {
   soundOn = !soundOn; localStorage.setItem(SOUND, soundOn ? "1" : "0"); drawBell();
-  if (soundOn) { wakeAudio(); beep(); }
+  if (soundOn) { wakeAudio(); announce(["카오스큐브"]); delete spoke["카오스큐브"]; }
   if (API) send({ a: "alert", on: soundOn });
   else toast(soundOn ? "알림음 켬" : "알림음 끔", 2000);
 };
@@ -542,12 +542,31 @@ function beep() {
   try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch (e) {}
   try { if (tg && tg.HapticFeedback && IN_TG) tg.HapticFeedback.notificationOccurred("success"); } catch (e) {}
 }
+// 사이트 이름을 말로 (사용자 2026-12-10: 카오스큐브=큐브, 트레더리=트디, 플레이노트=노트, 아이템매니아=매냐)
+const SAY = { "카오스큐브": "큐브", "트레더리": "트디", "플레이노트": "노트", "아이템매니아": "매냐", "트레디아": "트레디아" };
+const spoke = {};                    // 사이트 → 마지막으로 말한 시각 (같은 소식을 두 곳에서 알아도 한 번만)
+function announce(sites) {
+  const now = Date.now();
+  const words = [...new Set(sites)].filter(x => !(spoke[x] > now - 20000)).map(x => { spoke[x] = now; return SAY[x] || x; });
+  if (!words.length) return;
+  try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch (e) {}
+  const ss = window.speechSynthesis;
+  if (!ss || !window.SpeechSynthesisUtterance) { beep(); return; }
+  try {
+    const u = new SpeechSynthesisUtterance(words.join(", "));
+    u.lang = "ko-KR"; u.rate = 1; u.volume = 1;
+    const ko = ss.getVoices().find(v => /^ko/i.test(v.lang));
+    if (ko) u.voice = ko;
+    u.onerror = () => beep();
+    ss.cancel(); ss.speak(u);
+  } catch (e) { beep(); }
+}
 function chime(msgs) {
   const keys = msgs.map(m => m.s + "|" + m.k + "|" + (m.at || 0));
   if (heard === null) { heard = new Set(keys); return; }          // 처음 받은 목록은 소리 안 냄
   const fresh = keys.filter(k => !heard.has(k));
   keys.forEach(k => heard.add(k));
-  if (fresh.length && soundOn) { beep(); toast(`새 거래 소식 ${fresh.length}건`, 4000); }
+  if (fresh.length && soundOn) { announce(fresh.map(k => k.split("|")[0])); toast(`새 거래 소식 ${fresh.length}건`, 4000); }
 }
 drawBell();
 
@@ -662,7 +681,7 @@ async function loadChats(quiet) {
     const before = chats ? new Set(chats.flatMap(c => c.r.filter(r => r.u).map(r => c.s + "|" + r.k + "|" + r.at))) : null;
     chats = d.chats || [];
     const now = chats.flatMap(c => c.r.filter(r => r.u).map(r => c.s + "|" + r.k + "|" + r.at));
-    if (before && soundOn && now.some(k => !before.has(k))) beep();
+    if (before && soundOn) { const fresh = now.filter(k => !before.has(k)); if (fresh.length) announce(fresh.map(k => k.split("|")[0])); }
     drawChats(); drawTrade();
   } else if (chats === null) $("chatList").innerHTML = `<div class="empty">대화를 못 받았습니다. [새로고침]을 눌러 보세요.</div>`;
 }
