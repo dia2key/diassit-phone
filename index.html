@@ -32,9 +32,10 @@
     font-family: "Kodia", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
     font-synthesis: none; font-weight: normal; }
   html.kodia nav button { font-size: 16px; }
-  header .meta { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
-  header .when { color: var(--muted); font-size: 12px; white-space: nowrap; }
-  header .live { white-space: nowrap; }
+  header h1 { flex: none; }
+  header .meta { margin-left: auto; flex: 1; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
+  header .when, header .live { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  header .when { color: var(--muted); font-size: 12px; }
   .bell { border: 0; background: var(--panel); border-radius: 50%; width: 38px; height: 38px; padding: 0; font-size: 18px; flex: none;
     color: var(--gold2); white-space: nowrap; }
   .bell.off { color: var(--muted); }
@@ -191,7 +192,9 @@ function readState() {
   let text = "";
   try {
     let b = h.replace(/-/g, "+").replace(/_/g, "/").replace(/[^A-Za-z0-9+/]/g, "");
-    b = b.slice(0, b.length - (b.length % 4));             // 잘려 왔으면 온전한 데까지만
+    // = 없이 온 base64는 = 를 채운다 (예전엔 4의 배수로 잘라 끝 글자(열쇠 끝)가 빠져 옛 연결로 열렸다, 2026-12-10 사용자 화면)
+    if (b.length % 4 === 1) b = b.slice(0, -1);
+    b += "===".slice(0, (4 - b.length % 4) % 4);
     const bin = atob(b);
     text = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
     try { return JSON.parse(text); } catch (e) {}
@@ -218,7 +221,8 @@ const LINK = "diassit_link";
     try { localStorage.setItem(LINK, JSON.stringify({ api: S.api, key: S.key, t: S.t || Math.floor(Date.now() / 1000) })); } catch (e) {}
   } else if (saved && saved.api) { S.api = saved.api; S.key = saved.key; }
 })();
-const API = S.api || "", KEY = S.key || "";
+let API = S.api || "";
+const KEY = S.key || "";
 // 키보드 버튼으로 연 앱은 initData가 비어 있을 수 있다 → 텔레그램 안인지는 platform으로 (크롬이면 "unknown")
 // PC 글꼴: 연결된 PC에서 받아 쓴다 (못 받으면 폰 기본 글꼴 그대로)
 async function loadFont(url, opts) {
@@ -269,18 +273,47 @@ async function call(obj) {
     return d;
   } catch (e) {
     setLive(false);
+    if (!obj._again && await relocate()) { sending = false; return call(Object.assign({}, obj, { _again: 1 })); }
     toast("PC와 연결이 안 됩니다. 디아씻이 꺼졌으면 켜고, 텔레그램 [디아씻 열기]로 다시 여세요.", 5000);
     return null;
   } finally { sending = false; }
 }
-async function pull() {
+async function pull(again) {
   if (!API || sending || document.hidden) return;
+  let lost = false;
   try {
     const r = await fetch(API + "/api/state", { headers: headers() });
     const d = await r.json().catch(() => ({}));
+    lost = !r.ok && r.status !== 403 && r.status !== 500;
     setLive(r.ok, r.ok ? "" : r.status === 403 ? "열쇠 틀림" : r.status >= 500 && r.status < 600 && r.status !== 500 ? "PC 꺼짐·주소 바뀜" : "오류 " + r.status);
     if (d.state) applyState(d.state);
-  } catch (e) { setLive(false, "주소 바뀜·PC 꺼짐"); }
+  } catch (e) { lost = true; setLive(false, "주소 바뀜·PC 꺼짐"); }
+  if (lost && !again && await relocate()) pull(true);
+}
+
+// ---------------------------------------------------------------- 새 연결 주소 찾기 (2026-12-10)
+// PC 디아씻을 다시 켜면 터널 주소가 바뀐다. PC가 새 주소를 ntfy.sh의 비밀 주제(열쇠에서 만든 이름)에 올려 두고,
+// 앱은 연결이 끊기면 거기서 새 주소를 읽어 바꾼다 → 바탕화면 아이콘을 다시 만들 필요 없음. 주소만 올라가고 열쇠는 안 올라감.
+async function relayTopic() {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(KEY + "|diassit-relay"));
+  return "diassit-" + [...new Uint8Array(d)].slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+let relocating = 0;
+async function relocate() {
+  if (!KEY || !crypto.subtle || Date.now() - relocating < 20000) return false;
+  relocating = Date.now();
+  try {
+    const r = await fetch(`https://ntfy.sh/${await relayTopic()}/json?poll=1&since=all`, { cache: "no-store" });
+    const lines = (await r.text()).trim().split("\n").filter(Boolean).map(x => { try { return JSON.parse(x); } catch (e) { return null; } })
+      .filter(x => x && x.event === "message" && /^https:\/\/[a-z0-9.-]+$/.test(x.message || ""));
+    const url = lines.length ? lines[lines.length - 1].message : "";
+    if (!url || url === API) return false;
+    API = url;
+    try { localStorage.setItem(LINK, JSON.stringify({ api: API, key: KEY, t: Math.floor(Date.now() / 1000) })); } catch (e) {}
+    toast("PC 새 연결 주소를 찾았습니다", 2500);
+    loadFont(API + "/font/kodia.woff2", { headers: headers() });
+    return true;
+  } catch (e) { return false; }
 }
 $("shot").onclick = () => $("shot").style.display = "none";
 function send(obj) {
@@ -297,7 +330,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v12";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v13";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -362,7 +395,8 @@ function roomText(a) { return a.r ? esc(a.r) + (a.p ? " / " + esc(a.p) : "") : "
 function drawAcc() {
   const L = S.a.find(a => a.l);
   $("btnCreate").disabled = $("btnNext").disabled = !(L && L.on);
-  if (!S.a.length) { $("accList").innerHTML = `<div class="empty">계정 정보가 없습니다.<br>텔레그램에서 [디아씻 열기]로 열어 주세요.</div>`; return; }
+  if (!S.a.length) { $("accList").innerHTML = API ? `<div class="empty">PC에서 계정 정보를 받는 중입니다.<br>오래 걸리면 PC 디아씻이 켜져 있는지 확인하세요.</div>`
+    : `<div class="empty">계정 정보가 없습니다.<br>텔레그램에서 [디아씻 열기]로 열어 주세요.</div>`; return; }
   $("accList").innerHTML = (L ? "" : `<div class="note">리더 계정이 없습니다. PC LOADER 표에서 번호를 눌러 리더를 정하세요.</div>`) +
     groupsOf(S.a).map(([g, list]) => `<div class="group">${esc(g || "그룹 없음")}</div>` + list.map(a => `
     <div class="row ${picked.has(a.k) ? "picked" : ""}" data-k="${a.k}">
@@ -584,7 +618,7 @@ if (API && IN_TG && tg.openLink) {
   $("btnHome").onclick = () => tg.openLink(location.origin + location.pathname + "?home=1#" + linkHash());
 } else if (!IN_TG && /[?&]home=1/.test(location.search)) {
   $("home").hidden = false;
-  $("home").textContent = "크롬 오른쪽 위 ⋮ › 홈 화면에 추가 를 누르면 바탕화면 아이콘이 생깁니다. PC 디아씻을 다시 켜서 연결이 끊기면 텔레그램 [디아씻 열기] › [폰 바탕에 놓기]를 한 번 더 누르세요.";
+  $("home").textContent = "크롬 오른쪽 위 ⋮ › 홈 화면에 추가 를 누르면 바탕화면 아이콘이 생깁니다. PC 디아씻을 다시 켜도 앱이 새 연결 주소를 알아서 찾습니다.";
 }
 
 // ---------------------------------------------------------------- 아래 버튼·텔레그램 큰 버튼
