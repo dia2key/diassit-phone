@@ -369,7 +369,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v20";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v21";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -787,7 +787,13 @@ async function loadChats(quiet) {
     const before = chats ? new Set(chats.flatMap(c => c.r.filter(r => r.u).map(r => c.s + "|" + r.k + "|" + r.at))) : null;
     chats = d.chats || [];
     const now = chats.flatMap(c => c.r.filter(r => r.u).map(r => c.s + "|" + r.k + "|" + r.at));
-    if (before && soundOn) { const fresh = now.filter(k => !before.has(k)); if (fresh.length) announce(fresh.map(k => k.split("|")[0])); }
+    const fresh = before ? now.filter(k => !before.has(k)) : now;
+    if (before && soundOn && fresh.length) announce(fresh.map(k => k.split("|")[0]));
+    // 새 소식이 있으면 그 사이트·그 거르기 칸을 바로 연다 (2026-12-10 사용자: 알림 보고 들어가니 '경매' 칸이라 아무것도 없었음)
+    if (fresh.length && !conv) {
+      const [s0, k0] = fresh[0].split("|"), c0 = chats.find(c => c.s === s0), r0 = c0 && c0.r.find(r => r.k === k0);
+      if (r0) { chatSite = s0; if (c0.f.length && r0.fl && r0.fl.length) chatFilter[s0] = r0.fl[0]; }
+    }
     drawChats(); drawTrade();
   } else if (chats === null) $("chatList").innerHTML = `<div class="empty">대화를 못 받았습니다. [새로고침]을 눌러 보세요.</div>`;
 }
