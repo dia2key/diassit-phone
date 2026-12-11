@@ -72,6 +72,7 @@
   .crown { color: var(--gold2); font-size: 12px; }
   .act { border: 0; border-radius: 8px; background: var(--panel2); color: var(--gold2); padding: 7px 12px; font: inherit; font-size: 14px; }
   .act:disabled { color: #4a4338; }
+  [hidden] { display: none !important; }   /* .bar 같은 display 규칙이 hidden을 덮어 쪽지 쓰기 버튼이 모든 사이트에 보였음 (2026-12-11) */
   .bar { display: flex; gap: 8px; margin: 8px 0 4px; }
   .bar .act { flex: 1; padding: 11px 0; }
   label.f { display: block; color: var(--muted); font-size: 12px; margin: 10px 4px 4px; }
@@ -372,7 +373,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v28";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v29";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
