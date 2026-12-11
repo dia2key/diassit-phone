@@ -372,7 +372,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v27";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v28";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -718,7 +718,7 @@ $("btnWrite").onclick = () => {
   if (!API) { toast("글쓰기는 PC 실시간 연결로 연 앱에서만 됩니다"); return; }
   const ws = (S && S.w) || [];
   if (!ws.length) { toast("PC 디아씻을 새 판으로 업데이트하고 CHAOS CUBE에 로그인하세요"); return; }
-  const dr = writeDraft(), au = dr.o || {};
+  const dr = writeDraft(), au = dr.o || {}, im = dr.im || {};
   const opts = ws.flatMap(w => w.b.map(b => [w.s + "|" + b[0], w.s + " · " + b[1], b[2] || ""]));
   const pick = opts.some(o => o[0] === dr.g) ? dr.g : opts[0][0];
   const mins = [5, 10, 15, 20, 30, 40, 50, 60];
@@ -734,12 +734,24 @@ $("btnWrite").onclick = () => {
       <label class="f">경매시간 (바로 시작)</label><select id="wMin">${mins.map(m => `<option value="${m}" ${m === (au.m || 15) ? "selected" : ""}>${m}분 동안 경매 진행</option>`).join("")}</select>
       <label class="f">강등회원 열람</label><div class="chips" id="wView"><button class="chip" data-v="0">열람 가능</button><button class="chip" data-v="1">열람 불가능</button></div>
     </div>
+    <div id="wIm" hidden>
+      <label class="f">판매 방식</label><div class="chips" id="wImKind"><button class="chip" data-k="general">일반 판매</button><button class="chip" data-k="division">분할 판매</button></div>
+      <label class="f" id="wImPriceL">가격 (원, 1,000원 이상 10원 단위)</label><input id="wImPrice" inputmode="numeric" value="${esc(im.price || "")}">
+      <div id="wImDiv">
+        <label class="f">분할 단위 · 최소 수량 · 최대 수량 (개)</label>
+        <div class="reply" style="margin-top:0"><input id="wImUnit" inputmode="numeric" value="${esc(im.unit || "")}" placeholder="단위"><input id="wImMin" inputmode="numeric" value="${esc(im.qmin || "")}" placeholder="최소"><input id="wImMax" inputmode="numeric" value="${esc(im.qmax || "")}" placeholder="최대"></div>
+      </div>
+      <label class="f">물품 전달 캐릭터명</label><input id="wImChar" value="${esc(im.char || "")}" maxlength="30">
+    </div>
     <label class="f">제목</label><input id="wTitle" value="${esc(dr.t || "")}">
     <label class="f">본문 (cp거래는 가격을 본문에, 끝에 ?를 붙인 가격은 ?를 떼고 올립니다)</label><textarea id="wBody" style="min-height:34vh">${esc(dr.b || "")}</textarea>
     <div class="bar"><button class="act" id="wNo">닫기</button><button class="act" id="wClear">지우기</button><button class="act go" id="wGo">올리기</button></div>`);
-  let rev = !!au.r, view = !!au.v;
+  let rev = !!au.r, view = !!au.v, imKind = im.kind === "division" ? "division" : "general";
   const num = id => +($(id).value.replace(/[,\s]/g, "") || 0);
   const isAuc = () => $("wBoard").selectedOptions[0].dataset.k === "auc";
+  const isIm = () => $("wBoard").selectedOptions[0].dataset.k === "im";
+  const imVals = () => ({ kind: imKind, price: num("wImPrice"), unit: num("wImUnit"), qmin: num("wImMin"), qmax: num("wImMax"),
+                          char: $("wImChar").value.trim() });
   const drawAuc = () => {
     $("wAuc").hidden = !isAuc();
     $("wType").querySelectorAll(".chip").forEach(c => c.classList.toggle("sel", (c.dataset.r === "1") === rev));
@@ -747,13 +759,20 @@ $("btnWrite").onclick = () => {
     $("wTypeNote").textContent = rev ? "역경매는 시작가(100CP 이상)만큼 먼저 차감되고, 낙찰되면 차액을 돌려받습니다."
                                      : "경매 시작 때 보증금 100CP가 차감되고, 거래가 끝나면 돌려받습니다.";
     $("wInst").hidden = !$("wInstOn").checked;
+    // 아이템매니아 (2026-12-11): 일반 = 총액, 분할 = 단위당 가격 + 단위·최소·최대
+    $("wIm").hidden = !isIm();
+    $("wImKind").querySelectorAll(".chip").forEach(c => c.classList.toggle("sel", c.dataset.k === imKind));
+    $("wImDiv").hidden = imKind !== "division";
+    $("wImPriceL").textContent = imKind === "division" ? "단위당 가격 (원, 100원 이상 10원 단위)" : "가격 (원, 1,000원 이상 10원 단위)";
   };
   const save = () => localStorage.setItem(DRAFT, JSON.stringify({ g: $("wBoard").value, t: $("wTitle").value, b: $("wBody").value,
-    o: { r: rev ? 1 : 0, sp: $("wStart").value, ip: $("wInstOn").checked ? $("wInst").value : "", m: +$("wMin").value, v: view ? 1 : 0 } }));
+    o: { r: rev ? 1 : 0, sp: $("wStart").value, ip: $("wInstOn").checked ? $("wInst").value : "", m: +$("wMin").value, v: view ? 1 : 0 },
+    im: { kind: imKind, price: $("wImPrice").value, unit: $("wImUnit").value, qmin: $("wImMin").value, qmax: $("wImMax").value, char: $("wImChar").value } }));
   $("wType").querySelectorAll(".chip").forEach(c => c.onclick = () => { rev = c.dataset.r === "1"; drawAuc(); save(); });
   $("wView").querySelectorAll(".chip").forEach(c => c.onclick = () => { view = c.dataset.v === "1"; drawAuc(); save(); });
+  $("wImKind").querySelectorAll(".chip").forEach(c => c.onclick = () => { imKind = c.dataset.k; drawAuc(); save(); });
   $("wInstOn").onchange = () => { drawAuc(); save(); };
-  ["wTitle", "wBody", "wStart", "wInst"].forEach(id => $(id).addEventListener("input", save));
+  ["wTitle", "wBody", "wStart", "wInst", "wImPrice", "wImUnit", "wImMin", "wImMax", "wImChar"].forEach(id => $(id).addEventListener("input", save));
   ["wBoard", "wMin"].forEach(id => $(id).addEventListener("change", () => { drawAuc(); save(); }));
   drawAuc();
   $("wNo").onclick = () => { save(); sheet(""); };
@@ -775,6 +794,24 @@ $("btnWrite").onclick = () => {
       what = `${name}에 ${rev ? "역경매" : "경매"}를 지금 시작할까요?\n\n제목: ${t}\n시작가 ${sp.toLocaleString()}CP`
         + (ip ? ` · 즉시구매 ${ip.toLocaleString()}CP` : "") + ` · ${m}분` + (view ? " · 강등회원 열람 불가" : "")
         + (rev ? `\n\n시작가 ${sp.toLocaleString()}CP가 먼저 차감됩니다.` : "\n\n보증금 100CP가 차감됩니다.") + (!rev && !sp ? "\n시작가 0CP(꽁경매)입니다." : "");
+    }
+    if (isIm()) {
+      const v = imVals();
+      // 사이트 판매 화면과 같은 검사 (2026-12-11 확인)
+      if (!v.char) { toast("물품을 전달할 캐릭터명을 넣어 주세요"); return; }
+      if (v.price % 10) { toast("가격은 10원 단위로 넣어 주세요"); return; }
+      if (v.kind === "general" && v.price < 1000) { toast("가격은 1,000원 이상이어야 합니다"); return; }
+      if (v.kind === "division") {
+        if (!v.unit || !v.qmin || !v.qmax || v.price < 100) { toast("분할 단위·수량과 단위당 가격(100원 이상)을 넣어 주세요"); return; }
+        if (v.unit > v.qmin) { toast("분할 단위가 최소 수량보다 큽니다"); return; }
+        if (v.qmin >= v.qmax) { toast("최소 수량은 최대 수량보다 작아야 합니다"); return; }
+        if (v.qmin / v.unit * v.price < 1000) { toast("최소 수량으로 산 금액이 1,000원 이상이어야 합니다"); return; }
+      }
+      body.im = v;
+      what += v.kind === "division"
+        ? `\n분할 판매 · ${v.unit.toLocaleString()}개당 ${v.price.toLocaleString()}원 · 수량 ${v.qmin.toLocaleString()}~${v.qmax.toLocaleString()}개`
+        : `\n일반 판매 · ${v.price.toLocaleString()}원`;
+      what += `\n캐릭터 ${v.char}`;
     }
     ask(what, async () => {
       const d = await call(body);
