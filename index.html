@@ -91,6 +91,9 @@
   textarea { flex: 1; background: var(--panel2); border: 0; border-radius: 8px; color: var(--text); font: inherit;
     padding: 8px 10px; outline: none; resize: none; }
   .note { color: var(--muted); font-size: 13px; padding: 8px 6px; }
+  .note.warn { color: #e0524a; }
+  .chips.pcf { margin: 6px 0 0; }
+  .chips.pcf .chip { padding: 4px 12px; font-size: 13px; }
   .empty { color: var(--muted); text-align: center; padding: 40px 0; }
   footer { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 10px 12px 14px;
     background: linear-gradient(180deg, rgba(15,13,10,0), var(--bg) 35%); }
@@ -181,6 +184,9 @@
     <div id="accList"></div>
     <div class="bar"><button class="act" id="btnLaunch">선택 실행</button><button class="act" id="btnQuit">선택 종료</button></div>
     <div class="note">줄을 누르면 고르기(선택 실행·종료). 방 만들기는 리더(♛) 계정으로. 참가는 위 방제 칸이 차 있으면 그 방으로, 비어 있으면 PC 표의 방제(없으면 리더 방)로 들어갑니다.</div>
+      <div class="group">PC 기능</div>
+    <div id="pcList"></div>
+    <div class="note">PC마다 켤 기능입니다. TRADE는 거래 사이트 확인·알림을 하는 PC 한 대만 켜 두세요. 다른 PC는 PC 간 공유를 켜 둔 PC만 보이고, 바꾸면 그 PC가 공유 폴더를 받을 때(보통 몇 초~1분) 바뀝니다.</div>
   </section>
   <section class="page" id="p-trade">
     <div class="chips" id="tradeView"><button class="chip sel" data-v="msg">대화</button><button class="chip" data-v="post">내 판매글</button></div>
@@ -297,7 +303,7 @@ function setLive(ok, why) {
 function applyState(st) {
   if (!st) return;
   S = st; chime(st.m || []);
-  if (st.al !== undefined && !!st.al !== soundOn) { soundOn = !!st.al; localStorage.setItem(SOUND, soundOn ? "1" : "0"); drawBell(); } drawHead(); drawAcc(); drawTrade();
+  if (st.al !== undefined && !!st.al !== soundOn) { soundOn = !!st.al; localStorage.setItem(SOUND, soundOn ? "1" : "0"); drawBell(); } drawHead(); drawAcc(); drawPcs(); drawTrade();
 }
 let sending = false;
 async function call(obj) {
@@ -373,7 +379,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v29";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v30";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -463,6 +469,26 @@ $("btnLaunch").onclick = () => picked.size && send({ a: "launch", k: [...picked]
 $("btnQuit").onclick = () => picked.size && send({ a: "quit", k: [...picked] });
 $("btnCreate").onclick = () => send({ a: "create", r: $("roomName").value.trim(), p: $("roomPw").value.trim() });
 $("btnNext").onclick = () => send({ a: "next" });
+
+// ---------------------------------------------------------------- PC 기능 (2026-12-12: PC 4대 각각 LOADER·TRADE·ASSIST 켜고 끄기)
+const FEATS = ["LOADER", "TRADE", "ASSIST"];
+function drawPcs() {
+  const pcs = S.pc || [];
+  if (!pcs.length) { $("pcList").innerHTML = `<div class="empty">PC를 새 판으로 업데이트하면 보입니다.</div>`; return; }
+  const trades = pcs.filter(p => p.age < 180 && p.f && p.f.TRADE).length;
+  $("pcList").innerHTML = (trades > 1 ? `<div class="note warn">TRADE가 ${trades}대에서 켜져 있습니다. 한 대만 켜 두세요.</div>` : "") +
+    pcs.map(p => {
+      const off = !p.me && p.age >= 180;
+      const sub = p.me ? "폰과 연결된 PC" : off ? `${ago(Date.now() / 1000 - p.age)} 마지막 소식 · 꺼진 듯` : "켜짐";
+      return `<div class="row"><span class="dot ${off ? "" : "on"}"></span>
+        <span class="name">${esc(p.n)}<div class="sub">${sub}${p.took ? " · TRADE 대신 맡음" : ""}${p.b ? " · 대신 맡기 켬" : ""}</div>
+        <div class="chips pcf">${FEATS.map(f => `<button class="chip ${p.f && p.f[f] ? "sel" : ""}" data-p="${esc(p.n)}" data-f="${f}">${f}</button>`).join("")}</div></span></div>`;
+    }).join("");
+  $("pcList").querySelectorAll("button.chip").forEach(b => b.onclick = () => {
+    const on = !b.classList.contains("sel");
+    send({ a: "feat", p: b.dataset.p, f: b.dataset.f, on });
+  });
+}
 
 // ---------------------------------------------------------------- 트레이드
 // 사이트 칸마다 온 쪽지 수 (사용자 2026-12-09: 어느 탭에 왔는지)
