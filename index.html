@@ -92,6 +92,7 @@
     padding: 8px 10px; outline: none; resize: none; }
   .note { color: var(--muted); font-size: 13px; padding: 8px 6px; }
   .note.warn { color: #e0524a; }
+  #chatSites { flex-wrap: wrap; }          /* 사이트 5개가 한 줄에 안 들어가 카오스큐브가 화면 밖으로 밀렸음 (2026-12-12) */
   .chips.pcf { margin: 6px 0 0; }
   .chips.pcf .chip { padding: 4px 12px; font-size: 13px; }
   .empty { color: var(--muted); text-align: center; padding: 40px 0; }
@@ -379,7 +380,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v30";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v31";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -852,15 +853,18 @@ $("btnWrite").onclick = () => {
 // PC 각 사이트 화면의 대화 칸(거르기·목록·대화·보내기·버튼)을 그대로 받아 그린다. 줄을 누르면 전체 대화.
 var chats = null, chatSite = "", conv = null, convDraft = "";
 var chatFilter = {};                   // 사이트 → 고른 거르기 번호
-function chatUnread() { return (chats || []).reduce((n, c) => n + c.r.filter(r => r.u).length, 0); }
+// 안 읽은 줄 = 거르기 칸 어디엔가 보이는 것만 (2026-12-12: 매니아 숫자 1인데 '거래중' 칸엔 대화가 없었음 — 안 보이는 줄까지 셌음).
+// PC ChatPanel.unread_rows와 같은 규칙. 사이트 칸·트레이드 탭 숫자, 새 소식 알림, 처음 열 칸 고르기 모두 이것만 쓴다
+function unreadRows(c) { return c.r.filter(r => r.u && (!c.f.length || (r.fl && r.fl.length))); }
+function chatUnread() { return (chats || []).reduce((n, c) => n + unreadRows(c).length, 0); }
 async function loadChats(quiet) {
   if (!API) return;
   if (!quiet && chats === null) $("chatList").innerHTML = `<div class="empty">사이트 대화를 받는 중…</div>`;
   const d = await call({ a: "chats", _quiet: quiet, _wait: "사이트 대화 받는 중…" });
   if (d && d.ok) {
-    const before = chats ? new Set(chats.flatMap(c => c.r.filter(r => r.u).map(r => c.s + "|" + r.k + "|" + r.at))) : null;
+    const before = chats ? new Set(chats.flatMap(c => unreadRows(c).map(r => c.s + "|" + r.k + "|" + r.at))) : null;
     chats = d.chats || [];
-    const now = chats.flatMap(c => c.r.filter(r => r.u).map(r => c.s + "|" + r.k + "|" + r.at));
+    const now = chats.flatMap(c => unreadRows(c).map(r => c.s + "|" + r.k + "|" + r.at));
     const fresh = before ? now.filter(k => !before.has(k)) : now;
     if (before && soundOn && fresh.length) announce(fresh.map(k => k.split("|")[0]));
     // 새 소식이 있으면 그 사이트·그 거르기 칸을 바로 연다 (2026-12-10 사용자: 알림 보고 들어가니 '경매' 칸이라 아무것도 없었음)
@@ -875,8 +879,8 @@ function drawChats() {
   if (!chats) return;
   if (!chats.length) { $("chatSites").innerHTML = ""; $("chatFilters").innerHTML = "";
     $("chatList").innerHTML = `<div class="empty">PC 디아씻에 대화 칸이 있는 사이트가 없습니다.</div>`; return; }
-  if (!chats.some(c => c.s === chatSite)) chatSite = (chats.find(c => c.r.some(r => r.u)) || chats.find(c => c.r.length) || chats[0]).s;
-  $("chatSites").innerHTML = chats.map(c => `<button class="chip ${c.s === chatSite ? "sel" : ""}" data-s="${esc(c.s)}">${esc(c.s)}${badge(c.r.filter(r => r.u).length)}</button>`).join("");
+  if (!chats.some(c => c.s === chatSite)) chatSite = (chats.find(c => unreadRows(c).length) || chats.find(c => c.r.length) || chats[0]).s;
+  $("chatSites").innerHTML = chats.map(c => `<button class="chip ${c.s === chatSite ? "sel" : ""}" data-s="${esc(c.s)}">${esc(c.s)}${badge(unreadRows(c).length)}</button>`).join("");
   $("chatSites").querySelectorAll(".chip").forEach(b => b.onclick = () => { chatSite = b.dataset.s; drawChats(); });
   const c = chats.find(x => x.s === chatSite);
   const fi = Math.min(chatFilter[c.s] || 0, Math.max(0, c.f.length - 1));
