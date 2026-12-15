@@ -135,10 +135,13 @@
   .crow .l1 .who { color: var(--gold2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; max-width: 45%; }
   .crow .l1 .st { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .crow .l1 .at { margin-left: auto; flex: none; }
+  .bub .t .nr { color: #f0c86a; font-weight: normal; }
   .crow .l2 { margin-top: 2px; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   #chatFilters .chip { padding: 5px 12px; font-size: 14px; }
   .crow.new { background: var(--panel2); }
   .crow.new .l2 { color: var(--gold2); }
+  /* 읽은 줄은 어둡게, 앞 점 없이 (사용자 2026-12-15, PC와 같이) */
+  .crow:not(.new) .l1, .crow:not(.new) .l1 .who, .crow:not(.new) .l2 { color: #4a4237; }
   .crow .red { color: #e0524a; }
   #conv { position: fixed; inset: 0; background: var(--bg); z-index: 6; display: none; flex-direction: column; }
   #conv .top { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px; background: var(--panel); }
@@ -380,7 +383,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v32";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v33";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -890,7 +893,7 @@ function drawChats() {
   $("chatWrite").onclick = () => msgWrite(c.s, null);
   const rows = c.r.filter(r => !c.f.length || r.fl.includes(fi));
   $("chatList").innerHTML = rows.length ? rows.map(r => `<div class="crow ${r.u ? "new" : ""}" data-k="${esc(r.k)}">
-    <div class="l1">${r.u ? `<span class="red">●</span>` : ""}<span class="who">${esc(r.w)}</span><span class="st">${esc(r.st)}</span><span class="at">${esc(r.at)}</span></div>
+    <div class="l1"><span class="who">${esc(r.w)}</span><span class="st">${esc(r.st)}</span><span class="at">${esc(r.at)}</span></div>
     ${r.t ? `<div class="l2">${esc(r.t)}</div>` : ""}</div>`).join("")
     : `<div class="empty">${c.e ? "" : "이 칸에 대화가 없습니다."}</div>`;
   $("chatList").querySelectorAll(".crow").forEach(el => el.onclick = () => openConv(c.s, c.r.find(r => r.k === el.dataset.k)));
@@ -968,7 +971,7 @@ function drawConv() {
   box.innerHTML = conv.msgs === null ? `<div class="empty">불러오는 중…</div>`
     : conv.err ? `<div class="empty">${esc(conv.err)}</div>`
     : conv.msgs.length ? conv.msgs.map(m => m.n ? `<div class="bub notice">${esc(m.t)}</div>`
-      : `<div class="bub ${m.m ? "me" : ""}">${m.im ? `<img class="bimg" src="${esc(m.im)}" alt="" onerror="this.remove()">` : ""}${esc(m.t)}${m.at ? `<span class="t">${esc(m.at)}</span>` : ""}</div>`).join("")
+      : `<div class="bub ${m.m ? "me" : ""}">${m.im ? `<img class="bimg" src="${esc(m.im)}" alt="" onerror="this.remove()">` : ""}${esc(m.t)}${m.at || m.r !== undefined ? `<span class="t">${m.r === 1 ? "읽음 " : m.r === 0 ? `<b class="nr">안읽음</b> ` : ""}${esc(m.at || "")}</span>` : ""}</div>`).join("")
     : `<div class="empty">대화 내용이 없습니다.</div>`;
   box.scrollTop = box.scrollHeight;
   const room = roomNow();
