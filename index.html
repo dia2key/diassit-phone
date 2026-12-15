@@ -199,6 +199,7 @@
         <div class="chips" id="chatSites"></div>
         <div class="chips" id="chatFilters"></div>
         <div class="bar" id="chatWriteBar" hidden><button class="act go" id="chatWrite">쪽지 쓰기 · CP 보내기</button></div>
+        <div class="bar" id="chatReadBar" hidden><button class="act" id="chatReadAll">모두 읽음</button></div>
         <div class="note" id="chatNote" hidden></div>
         <div id="chatList"></div>
       </div>
@@ -383,7 +384,7 @@ function ago(t) {
   return s < 60 ? "방금" : s < 3600 ? Math.floor(s / 60) + "분 전" : s < 86400 ? Math.floor(s / 3600) + "시간 전" : Math.floor(s / 86400) + "일 전";
 }
 
-const APP_VER = "v33";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
+const APP_VER = "v34";            // 올린 앱 파일 판 (폰에 옛 파일이 남았는지 보려고)
 function hashInfo() {               // 상태가 없을 때 주소 # 뒤에 무엇이 왔는지 (이름·길이만, 값은 안 보임)
   const h = location.hash.slice(1);
   if (!h) return "주소 값 없음";
@@ -891,6 +892,9 @@ function drawChats() {
   $("chatNote").hidden = !c.e; $("chatNote").textContent = c.e || "";
   $("chatWriteBar").hidden = !canWrite(c.s);
   $("chatWrite").onclick = () => msgWrite(c.s, null);
+  // 모두 읽음 (2026-12-16 사용자: 폰 트레더리 알림도 한 번에) — PC 대화 칸 [모두 읽음]과 같은 일
+  $("chatReadBar").hidden = !(c.ra && unreadRows(c).length);
+  $("chatReadAll").onclick = async () => { const d = await call({ a: "cread", s: c.s, _wait: "읽음 처리 중…" }); if (d && d.ok) loadChats(true); };
   const rows = c.r.filter(r => !c.f.length || r.fl.includes(fi));
   $("chatList").innerHTML = rows.length ? rows.map(r => `<div class="crow ${r.u ? "new" : ""}" data-k="${esc(r.k)}">
     <div class="l1"><span class="who">${esc(r.w)}</span><span class="st">${esc(r.st)}</span><span class="at">${esc(r.at)}</span></div>
